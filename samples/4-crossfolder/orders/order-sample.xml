@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Order xmlns="urn:example:order:v1" xmlns:adr="urn:example:address:v1">
+  <OrderId>PO-2026-0042</OrderId>
+  <OrderDate>2026-11-16</OrderDate>
+  <DeliveryAddress>
+    <adr:Street>Storgatan 1</adr:Street>
+    <adr:PostalCode>181 30</adr:PostalCode>
+    <adr:City>Lidingö</adr:City>
+    <adr:Country>SE</adr:Country>
+  </DeliveryAddress>
+  <Line lineNo="1">
+    <ItemId>A-100</ItemId>
+    <Quantity>2</Quantity>
+    <Price currency="SEK">149.50</Price>
+  </Line>
+  <Line lineNo="2">
+    <ItemId>B-200</ItemId>
+    <Quantity>1</Quantity>
+    <Price currency="SEK">300.00</Price>
+  </Line>
+  <Total currency="SEK">599.00</Total>
+</Order>

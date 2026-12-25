@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<!-- No network at all. Dev version loads local css/ and js/ files (file: and 'self'). -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file: 'unsafe-inline'; style-src 'self' file: 'unsafe-inline'; img-src data:;">
+<title>XSD/XML Form Builder</title>
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<header>
+  <h1>XSD/XML Form Builder</h1>
+  <span class="version">v8.1</span>
+</header>
+
+<main>
+  <!-- Toolbar: load XSD file(s) or a folder, pick entry file and root element -->
+  <section class="panel toolbar">
+    <label class="file-btn" title="Pick one or more .xsd files">
+      Load XSD file(s)…
+      <input type="file" id="xsdFile" accept=".xsd" multiple>
+    </label>
+    <label class="file-btn" title="Pick the top-level folder that contains the main XSD and every folder it references (also ../ sibling folders)">
+      Load folder…
+      <input type="file" id="xsdFolder" webkitdirectory>
+    </label>
+    <label class="file-btn hidden" id="loadXmlBtn" title="Step 2 (optional): fill the form with the data of an existing XML file">
+      Load XML…
+      <input type="file" id="xmlFile" accept=".xml,text/xml,application/xml">
+    </label>
+    <button type="button" class="file-btn hidden" id="pasteXmlBtn" title="Paste XML text (e.g. copied from a database column) to fill the form">Paste XML…</button>
+    <span id="xsdFileName" class="muted">No file loaded</span>
+    <span class="pickers">
+      <span id="entryPanel" class="root-pick hidden">
+        <label for="entrySelect">Entry XSD</label>
+        <select id="entrySelect"></select>
+      </span>
+      <span id="rootPanel" class="root-pick hidden">
+        <label for="rootSelect">Root element</label>
+        <select id="rootSelect"></select>
+      </span>
+    </span>
+    <div id="messages"></div>
+    <!-- Paste XML: hidden until "Paste XML…" is clicked; closes again after a successful fill -->
+    <div id="pastePanel" class="paste-panel hidden">
+      <textarea id="pasteXml" rows="5" spellcheck="false" placeholder="Paste the XML here (Ctrl+V), then click Fill form. Ctrl+Enter also works."></textarea>
+      <div class="paste-actions">
+        <button type="button" id="pasteFillBtn" class="primary">Fill form</button>
+        <button type="button" id="pasteCancelBtn">Close</button>
+      </div>
+    </div>
+    <div id="xmlMessages"></div>
+  </section>
+
+  <!-- Action bar (v11): right below the toolbar, stays at the top while scrolling -->
+  <section class="savebar hidden" id="savePanel">
+    <div class="savebar-row">
+      <label for="outName">File name</label>
+      <input type="text" id="outName" value="output.xml">
+      <button type="button" id="previewBtn">Preview XML</button>
+      <button type="button" id="downloadBtn" class="primary">Download XML</button>
+    </div>
+    <div id="saveErrors"></div>
+    <div class="preview-wrap">
+      <pre id="preview" class="hidden"></pre>
+      <button type="button" id="copyBtn" class="copy-btn" title="Copy the XML to the clipboard">⧉ Copy</button>
+    </div>
+  </section>
+
+  <!-- Form -->
+  <section class="panel hidden" id="formPanel">
+    <div class="legend">
+      <span class="swatch required"></span> required
+      <span class="swatch optional"></span> optional
+      <label class="hide-unused" title="Hide optional fields and sections that have nothing filled in. Untick to see (and add) them again.">
+        <input type="checkbox" id="hideUnused" checked> Hide empty optional fields
+      </label>
+      <span id="hiddenCount" class="muted"></span>
+      <label class="gen-prefix" title="Prefix for values made with the ⚄ button in text fields (prefix + timestamp)">
+        ⚄ prefix <input type="text" id="genPrefix" placeholder="e.g. TEST-" spellcheck="false">
+      </label>
+    </div>
+    <form id="dataForm" novalidate></form>
+  </section>
+
+</main>
+
+<!-- Classic scripts, loaded in order. All share the global App namespace. -->
+<script src="js/app.js"></script>
+<script src="js/schema-loader.js"></script>
+<script src="js/xsd-parser.js"></script>
+<script src="js/simple-types.js"></script>
+<script src="js/form-builder.js"></script>
+<script src="js/xml-writer.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>

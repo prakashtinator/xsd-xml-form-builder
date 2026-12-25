@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<PurchaseOrder version="1.0">
+  <Header>
+    <PONumber>PO-104512</PONumber>
+    <OrderDate>2026-11-10</OrderDate>
+    <SupplierNumber>SUP-10001</SupplierNumber>
+    <BuyerName>Anna Lindqvist</BuyerName>
+    <Currency>SEK</Currency>
+    <Status>APPROVED</Status>
+  </Header>
+  <ShipTo>
+    <AddressLine1>Storgatan 12</AddressLine1>
+    <City>Stockholm</City>
+    <PostalCode>111 22</PostalCode>
+    <CountryCode>SE</CountryCode>
+  </ShipTo>
+  <Lines>
+    <Line lineNumber="1" uom="BOX">
+      <ItemNumber>PAPER-A4</ItemNumber>
+      <Description>A4 copy paper, 80g</Description>
+      <Quantity>20</Quantity>
+      <UnitPrice>249.00</UnitPrice>
+      <NeedByDate>2026-11-20</NeedByDate>
+    </Line>
+    <Line lineNumber="2">
+      <ItemNumber>PEN-BLU</ItemNumber>
+      <Description>Ballpoint pen, blue</Description>
+      <Quantity>100</Quantity>
+      <UnitPrice>4.50</UnitPrice>
+    </Line>
+  </Lines>
+  <Comments>Deliver to reception.</Comments>
+</PurchaseOrder>

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- CROSS-FOLDER test: shared code lists. Imported from two different folders
+     (shared/order-common.xsd and shared/types/address.xsd) - must load only once. -->
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"
+           targetNamespace="urn:example:codes:v1"
+           elementFormDefault="qualified">
+  <xs:simpleType name="CountryCodeType">
+    <xs:restriction base="xs:string">
+      <xs:enumeration value="SE"/>
+      <xs:enumeration value="NO"/>
+      <xs:enumeration value="FI"/>
+      <xs:enumeration value="DK"/>
+    </xs:restriction>
+  </xs:simpleType>
+  <xs:simpleType name="CurrencyCodeType">
+    <xs:restriction base="xs:string">
+      <xs:enumeration value="SEK"/>
+      <xs:enumeration value="EUR"/>
+      <xs:enumeration value="NOK"/>
+    </xs:restriction>
+  </xs:simpleType>
+</xs:schema>

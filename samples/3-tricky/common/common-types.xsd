@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Shared "library" schema, reused by several other schemas (like UBL's CommonBasicComponents).
+     Own namespace. Contains only types, no root element. -->
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"
+           xmlns:cmn="urn:example:common:v1"
+           targetNamespace="urn:example:common:v1"
+           elementFormDefault="qualified"
+           attributeFormDefault="unqualified">
+
+  <xs:simpleType name="CurrencyCodeType">
+    <xs:restriction base="xs:string">
+      <xs:pattern value="[A-Z]{3}"/>
+    </xs:restriction>
+  </xs:simpleType>
+
+  <xs:simpleType name="CountryCodeType">
+    <xs:restriction base="xs:string">
+      <xs:pattern value="[A-Z]{2}"/>
+    </xs:restriction>
+  </xs:simpleType>
+
+  <xs:simpleType name="IdentifierType">
+    <xs:restriction base="xs:string">
+      <xs:minLength value="1"/>
+      <xs:maxLength value="35"/>
+    </xs:restriction>
+  </xs:simpleType>
+
+  <!-- Value + attribute: <Amount currencyID="SEK">100.00</Amount> -->
+  <xs:complexType name="AmountType">
+    <xs:simpleContent>
+      <xs:extension base="xs:decimal">
+        <xs:attribute name="currencyID" type="cmn:CurrencyCodeType" use="required"/>
+      </xs:extension>
+    </xs:simpleContent>
+  </xs:complexType>
+
+  <xs:complexType name="QuantityType">
+    <xs:simpleContent>
+      <xs:extension base="xs:decimal">
+        <xs:attribute name="unitCode" type="xs:string" use="required"/>
+      </xs:extension>
+    </xs:simpleContent>
+  </xs:complexType>
+
+  <!-- Reusable attribute group -->
+  <xs:attributeGroup name="AuditAttributes">
+    <xs:attribute name="createdBy"   type="xs:string"/>
+    <xs:attribute name="createdDate" type="xs:dateTime"/>
+  </xs:attributeGroup>
+
+  <xs:complexType name="AddressType">
+    <xs:sequence>
+      <xs:element name="StreetName"  type="xs:string" maxOccurs="2"/>
+      <xs:element name="CityName"    type="xs:string"/>
+      <xs:element name="PostalZone"  type="xs:string"/>
+      <xs:element name="CountryCode" type="cmn:CountryCodeType"/>
+    </xs:sequence>
+  </xs:complexType>
+
+</xs:schema>

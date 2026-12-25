@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- CROSS-FOLDER test: two levels down, imports ../../codes/codes.xsd (multi-level ../). -->
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"
+           xmlns:cod="urn:example:codes:v1"
+           targetNamespace="urn:example:address:v1"
+           elementFormDefault="qualified">
+  <xs:import namespace="urn:example:codes:v1" schemaLocation="../../codes/codes.xsd"/>
+  <xs:complexType name="AddressType">
+    <xs:sequence>
+      <xs:element name="Street" type="xs:string"/>
+      <xs:element name="PostalCode">
+        <xs:simpleType>
+          <xs:restriction base="xs:string">
+            <xs:pattern value="[0-9]{3} ?[0-9]{2}"/>
+          </xs:restriction>
+        </xs:simpleType>
+      </xs:element>
+      <xs:element name="City" type="xs:string"/>
+      <xs:element name="Country" type="cod:CountryCodeType"/>
+    </xs:sequence>
+  </xs:complexType>
+</xs:schema>

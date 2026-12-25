@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Party schema: own namespace, IMPORTS common-types (different namespace).
+     Uses an abstract base type + type extension (inheritance). -->
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"
+           xmlns:pty="urn:example:party:v1"
+           xmlns:cmn="urn:example:common:v1"
+           targetNamespace="urn:example:party:v1"
+           elementFormDefault="qualified">
+
+  <xs:import namespace="urn:example:common:v1" schemaLocation="common-types.xsd"/>
+
+  <!-- Abstract base type: never used directly -->
+  <xs:complexType name="PartyType" abstract="true">
+    <xs:sequence>
+      <xs:element name="PartyID"       type="cmn:IdentifierType"/>
+      <xs:element name="Name"          type="xs:string"/>
+      <xs:element name="PostalAddress" type="cmn:AddressType"/>
+      <xs:element name="Contact"       type="pty:ContactType" minOccurs="0" maxOccurs="unbounded"/>
+    </xs:sequence>
+  </xs:complexType>
+
+  <!-- Extension: Supplier = Party + extra fields -->
+  <xs:complexType name="SupplierPartyType">
+    <xs:complexContent>
+      <xs:extension base="pty:PartyType">
+        <xs:sequence>
+          <xs:element name="VATNumber"   type="xs:string"/>
+          <xs:element name="SupplierSiteCode" type="xs:string" minOccurs="0"/>
+        </xs:sequence>
+      </xs:extension>
+    </xs:complexContent>
+  </xs:complexType>
+
+  <xs:complexType name="CustomerPartyType">
+    <xs:complexContent>
+      <xs:extension base="pty:PartyType">
+        <xs:sequence>
+          <xs:element name="OperatingUnit" type="xs:string"/>
+        </xs:sequence>
+      </xs:extension>
+    </xs:complexContent>
+  </xs:complexType>
+
+  <xs:complexType name="ContactType">
+    <xs:sequence>
+      <xs:element name="Name"      type="xs:string"/>
+      <xs:element name="Telephone" type="xs:string" minOccurs="0"/>
+      <xs:element name="Email"     type="xs:string" minOccurs="0"/>
+    </xs:sequence>
+    <xs:attribute name="role" use="required">
+      <xs:simpleType>
+        <xs:restriction base="xs:string">
+          <xs:enumeration value="AP"/>
+          <xs:enumeration value="SALES"/>
+          <xs:enumeration value="OTHER"/>
+        </xs:restriction>
+      </xs:simpleType>
+    </xs:attribute>
+  </xs:complexType>
+
+</xs:schema>

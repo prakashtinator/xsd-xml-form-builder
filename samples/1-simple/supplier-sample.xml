@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Supplier>
+  <SupplierNumber>SUP-10001</SupplierNumber>
+  <SupplierName>Nordic Office Supplies AB</SupplierName>
+  <TaxRegistrationNumber>SE556677889901</TaxRegistrationNumber>
+  <Email>ap@nordicoffice.example</Email>
+  <PaymentTermsDays>30</PaymentTermsDays>
+  <CreditLimit>250000.00</CreditLimit>
+  <StartDate>2026-01-01</StartDate>
+  <Active>true</Active>
+</Supplier>

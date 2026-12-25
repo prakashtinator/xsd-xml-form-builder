@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<inv:Invoice xmlns:inv="urn:example:invoice:v1"
+             xmlns:pty="urn:example:party:v1"
+             xmlns:cmn="urn:example:common:v1"
+             xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+             createdBy="INTEGRATION_USER" createdDate="2026-11-16T10:15:00">
+  <inv:InvoiceNumber>INV-2026-00871</inv:InvoiceNumber>
+  <inv:IssueDate>2026-11-15</inv:IssueDate>
+  <inv:InvoiceTypeCode>STANDARD</inv:InvoiceTypeCode>
+  <inv:DocumentCurrencyCode>SEK</inv:DocumentCurrencyCode>
+  <inv:Note>Partial delivery, remaining items next week.</inv:Note>
+  <inv:Supplier>
+    <pty:PartyID>SUP-10001</pty:PartyID>
+    <pty:Name>Nordic Office Supplies AB</pty:Name>
+    <pty:PostalAddress>
+      <cmn:StreetName>Industrivägen 4</cmn:StreetName>
+      <cmn:CityName>Solna</cmn:CityName>
+      <cmn:PostalZone>171 48</cmn:PostalZone>
+      <cmn:CountryCode>SE</cmn:CountryCode>
+    </pty:PostalAddress>
+    <pty:Contact role="SALES">
+      <pty:Name>Erik Berg</pty:Name>
+      <pty:Email>erik.berg@nordicoffice.example</pty:Email>
+    </pty:Contact>
+    <pty:VATNumber>SE556677889901</pty:VATNumber>
+    <pty:SupplierSiteCode>SOLNA-MAIN</pty:SupplierSiteCode>
+  </inv:Supplier>
+  <inv:Customer>
+    <pty:PartyID>CUST-0042</pty:PartyID>
+    <pty:Name>Example Corp Sweden AB</pty:Name>
+    <pty:PostalAddress>
+      <cmn:StreetName>Storgatan 12</cmn:StreetName>
+      <cmn:CityName>Stockholm</cmn:CityName>
+      <cmn:PostalZone>111 22</cmn:PostalZone>
+      <cmn:CountryCode>SE</cmn:CountryCode>
+    </pty:PostalAddress>
+    <pty:OperatingUnit>SE Operating Unit</pty:OperatingUnit>
+  </inv:Customer>
+  <inv:PaymentMeans dueDate="2026-12-15">
+    <inv:Bankgiro>0000-0000</inv:Bankgiro>
+  </inv:PaymentMeans>
+  <inv:InvoiceLine>
+    <inv:LineID>1</inv:LineID>
+    <inv:Description>A4 copy paper, 80g</inv:Description>
+    <inv:InvoicedQuantity unitCode="BOX">20</inv:InvoicedQuantity>
+    <inv:LineAmount currencyID="SEK">4980.00</inv:LineAmount>
+    <inv:TaxRate>25</inv:TaxRate>
+    <inv:POReference>
+      <inv:PONumber>PO-104512</inv:PONumber>
+      <inv:POLineNumber>1</inv:POLineNumber>
+    </inv:POReference>
+    <inv:Distribution>
+      <inv:AccountCombination>01 1000 5100 000</inv:AccountCombination>
+      <inv:Amount currencyID="SEK">4980.00</inv:Amount>
+    </inv:Distribution>
+  </inv:InvoiceLine>
+  <inv:InvoiceLine>
+    <inv:LineID>2</inv:LineID>
+    <inv:Description>Freight</inv:Description>
+    <inv:InvoicedQuantity unitCode="EA">1</inv:InvoicedQuantity>
+    <inv:LineAmount currencyID="SEK">150.00</inv:LineAmount>
+    <inv:TaxRate>25</inv:TaxRate>
+    <inv:ReceiptReference>RCV-77812</inv:ReceiptReference>
+  </inv:InvoiceLine>
+  <inv:Totals>
+    <inv:LineExtensionAmount currencyID="SEK">5130.00</inv:LineExtensionAmount>
+    <inv:TaxAmount currencyID="SEK">1282.50</inv:TaxAmount>
+    <inv:PayableAmount currencyID="SEK">6412.50</inv:PayableAmount>
+    <inv:PrepaidAmount currencyID="SEK" xsi:nil="true"/>
+  </inv:Totals>
+  <inv:Extensions>
+    <ext:EBSAttributes xmlns:ext="urn:example:ebs-ext">
+      <ext:Attribute1>PROJECT-X</ext:Attribute1>
+    </ext:EBSAttributes>
+  </inv:Extensions>
+</inv:Invoice>

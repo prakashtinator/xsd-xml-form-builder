@@ -1,0 +1,107 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- MEDIUM: one file, no namespace, but with:
+     nested structures, repeating lines (maxOccurs="unbounded"), attributes,
+     named complex/simple types, enumerations, patterns, ranges, default values -->
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
+
+  <!-- ===== Simple types (restrictions) ===== -->
+  <xs:simpleType name="CurrencyCodeType">
+    <xs:restriction base="xs:string">
+      <xs:enumeration value="SEK"/>
+      <xs:enumeration value="EUR"/>
+      <xs:enumeration value="USD"/>
+      <xs:enumeration value="NOK"/>
+    </xs:restriction>
+  </xs:simpleType>
+
+  <xs:simpleType name="PONumberType">
+    <xs:restriction base="xs:string">
+      <xs:pattern value="PO-[0-9]{6}"/>
+    </xs:restriction>
+  </xs:simpleType>
+
+  <xs:simpleType name="UOMType">
+    <xs:restriction base="xs:string">
+      <xs:enumeration value="EA"/>
+      <xs:enumeration value="KG"/>
+      <xs:enumeration value="HR"/>
+      <xs:enumeration value="BOX"/>
+    </xs:restriction>
+  </xs:simpleType>
+
+  <xs:simpleType name="PositiveQtyType">
+    <xs:restriction base="xs:decimal">
+      <xs:minExclusive value="0"/>
+      <xs:fractionDigits value="2"/>
+    </xs:restriction>
+  </xs:simpleType>
+
+  <xs:simpleType name="POStatusType">
+    <xs:restriction base="xs:string">
+      <xs:enumeration value="DRAFT"/>
+      <xs:enumeration value="APPROVED"/>
+      <xs:enumeration value="CANCELLED"/>
+    </xs:restriction>
+  </xs:simpleType>
+
+  <!-- ===== Complex types ===== -->
+  <xs:complexType name="AddressType">
+    <xs:sequence>
+      <xs:element name="AddressLine1" type="xs:string"/>
+      <xs:element name="AddressLine2" type="xs:string" minOccurs="0"/>
+      <xs:element name="City"         type="xs:string"/>
+      <xs:element name="PostalCode"   type="xs:string"/>
+      <xs:element name="CountryCode">
+        <xs:simpleType>
+          <xs:restriction base="xs:string">
+            <xs:length value="2"/>
+          </xs:restriction>
+        </xs:simpleType>
+      </xs:element>
+    </xs:sequence>
+  </xs:complexType>
+
+  <xs:complexType name="POLineType">
+    <xs:sequence>
+      <xs:element name="ItemNumber"  type="xs:string"/>
+      <xs:element name="Description" type="xs:string"/>
+      <xs:element name="Quantity"    type="PositiveQtyType"/>
+      <xs:element name="UnitPrice"   type="xs:decimal"/>
+      <xs:element name="NeedByDate"  type="xs:date" minOccurs="0"/>
+    </xs:sequence>
+    <xs:attribute name="lineNumber" type="xs:positiveInteger" use="required"/>
+    <xs:attribute name="uom"        type="UOMType" default="EA"/>
+  </xs:complexType>
+
+  <!-- ===== Root element ===== -->
+  <xs:element name="PurchaseOrder">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="Header">
+          <xs:complexType>
+            <xs:sequence>
+              <xs:element name="PONumber"       type="PONumberType"/>
+              <xs:element name="OrderDate"      type="xs:date"/>
+              <xs:element name="SupplierNumber" type="xs:string"/>
+              <xs:element name="BuyerName"      type="xs:string"/>
+              <xs:element name="Currency"       type="CurrencyCodeType"/>
+              <xs:element name="Status"         type="POStatusType" default="DRAFT"/>
+            </xs:sequence>
+          </xs:complexType>
+        </xs:element>
+        <xs:element name="ShipTo" type="AddressType"/>
+        <xs:element name="BillTo" type="AddressType" minOccurs="0"/>
+        <xs:element name="Lines">
+          <xs:complexType>
+            <xs:sequence>
+              <xs:element name="Line" type="POLineType" maxOccurs="unbounded"/>
+            </xs:sequence>
+          </xs:complexType>
+        </xs:element>
+        <xs:element name="Comments" type="xs:string" minOccurs="0" maxOccurs="3"/>
+      </xs:sequence>
+      <xs:attribute name="version" type="xs:string" fixed="1.0"/>
+    </xs:complexType>
+  </xs:element>
+
+</xs:schema>

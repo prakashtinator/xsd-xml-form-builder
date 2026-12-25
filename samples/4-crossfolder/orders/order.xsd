@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- CROSS-FOLDER test. Entry point. Select the 4-crossfolder folder itself.
+       - xs:include of a file in a SIBLING folder:  ../shared/order-common.xsd
+       - xs:import  of a file two folders away:     ../shared/types/address.xsd
+       - that file imports ../../codes/codes.xsd, which order-common.xsd also imports -->
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"
+           xmlns:ord="urn:example:order:v1"
+           xmlns:adr="urn:example:address:v1"
+           targetNamespace="urn:example:order:v1"
+           elementFormDefault="qualified">
+  <xs:include schemaLocation="../shared/order-common.xsd"/>
+  <xs:import namespace="urn:example:address:v1" schemaLocation="../shared/types/address.xsd"/>
+  <xs:element name="Order">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="OrderId" type="xs:string"/>
+        <xs:element name="OrderDate" type="xs:date"/>
+        <xs:element name="DeliveryAddress" type="adr:AddressType"/>
+        <xs:element name="Line" type="ord:OrderLineType" maxOccurs="unbounded"/>
+        <xs:element name="Total" type="ord:AmountType"/>
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+</xs:schema>

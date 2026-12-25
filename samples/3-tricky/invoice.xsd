@@ -1,0 +1,108 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- TRICKY / real-world style (loosely modelled on UBL invoices).
+     Entry-point schema. Features to handle:
+       - 3 namespaces (inv, pty, cmn), elementFormDefault="qualified"
+       - xs:include (same namespace)  -> invoice-lines.xsd
+       - xs:import  (other namespace) -> common/party.xsd, common/common-types.xsd
+       - files in sub-folders, relative schemaLocation paths
+       - abstract type + extension (pty:SupplierPartyType)
+       - xs:choice (payment method), choice inside lines
+       - simpleContent with attributes (amounts with currencyID)
+       - attributeGroup, xs:list, enumerations, patterns, ranges
+       - global element + ref, nillable element, xs:any extension point -->
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"
+           xmlns:inv="urn:example:invoice:v1"
+           xmlns:pty="urn:example:party:v1"
+           xmlns:cmn="urn:example:common:v1"
+           targetNamespace="urn:example:invoice:v1"
+           elementFormDefault="qualified"
+           attributeFormDefault="unqualified"
+           version="2.1">
+
+  <xs:include schemaLocation="invoice-lines.xsd"/>
+  <xs:import namespace="urn:example:party:v1"  schemaLocation="common/party.xsd"/>
+  <xs:import namespace="urn:example:common:v1" schemaLocation="common/common-types.xsd"/>
+
+  <!-- Global element, used via ref -->
+  <xs:element name="Note" type="xs:string"/>
+
+  <xs:simpleType name="InvoiceTypeCodeType">
+    <xs:restriction base="xs:string">
+      <xs:enumeration value="STANDARD"/>
+      <xs:enumeration value="CREDIT"/>
+      <xs:enumeration value="PREPAYMENT"/>
+    </xs:restriction>
+  </xs:simpleType>
+
+  <!-- Choice: exactly one payment method -->
+  <xs:complexType name="PaymentMeansType">
+    <xs:choice>
+      <xs:element name="BankTransfer">
+        <xs:complexType>
+          <xs:sequence>
+            <xs:element name="IBAN">
+              <xs:simpleType>
+                <xs:restriction base="xs:string">
+                  <xs:pattern value="[A-Z]{2}[0-9]{2}[A-Z0-9]{10,30}"/>
+                </xs:restriction>
+              </xs:simpleType>
+            </xs:element>
+            <xs:element name="BIC" type="xs:string"/>
+          </xs:sequence>
+        </xs:complexType>
+      </xs:element>
+      <xs:element name="Bankgiro">
+        <xs:simpleType>
+          <xs:restriction base="xs:string">
+            <xs:pattern value="[0-9]{3,4}-[0-9]{4}"/>
+          </xs:restriction>
+        </xs:simpleType>
+      </xs:element>
+      <xs:element name="Check">
+        <xs:complexType>
+          <xs:sequence>
+            <xs:element name="PayeeName" type="xs:string"/>
+          </xs:sequence>
+        </xs:complexType>
+      </xs:element>
+    </xs:choice>
+    <xs:attribute name="dueDate" type="xs:date" use="required"/>
+  </xs:complexType>
+
+  <xs:complexType name="TotalsType">
+    <xs:sequence>
+      <xs:element name="LineExtensionAmount" type="cmn:AmountType"/>
+      <xs:element name="TaxAmount"           type="cmn:AmountType"/>
+      <xs:element name="PayableAmount"       type="cmn:AmountType"/>
+      <xs:element name="PrepaidAmount"       type="cmn:AmountType" nillable="true" minOccurs="0"/>
+    </xs:sequence>
+  </xs:complexType>
+
+  <!-- Root element -->
+  <xs:element name="Invoice">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="InvoiceNumber"   type="cmn:IdentifierType"/>
+        <xs:element name="IssueDate"       type="xs:date"/>
+        <xs:element name="InvoiceTypeCode" type="inv:InvoiceTypeCodeType"/>
+        <xs:element name="DocumentCurrencyCode" type="cmn:CurrencyCodeType"/>
+        <xs:element ref="inv:Note" minOccurs="0" maxOccurs="unbounded"/>
+        <xs:element name="Supplier" type="pty:SupplierPartyType"/>
+        <xs:element name="Customer" type="pty:CustomerPartyType"/>
+        <xs:element name="PaymentMeans" type="inv:PaymentMeansType"/>
+        <xs:element name="InvoiceLine" type="inv:InvoiceLineType" maxOccurs="unbounded"/>
+        <xs:element name="Totals" type="inv:TotalsType"/>
+        <!-- Extension point: any element from another namespace -->
+        <xs:element name="Extensions" minOccurs="0">
+          <xs:complexType>
+            <xs:sequence>
+              <xs:any namespace="##other" processContents="lax" minOccurs="0" maxOccurs="unbounded"/>
+            </xs:sequence>
+          </xs:complexType>
+        </xs:element>
+      </xs:sequence>
+      <xs:attributeGroup ref="cmn:AuditAttributes"/>
+    </xs:complexType>
+  </xs:element>
+
+</xs:schema>

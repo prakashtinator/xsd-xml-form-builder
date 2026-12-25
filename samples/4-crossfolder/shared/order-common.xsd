@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- CROSS-FOLDER test: included from orders/order.xsd via ../shared/order-common.xsd
+     (same namespace), and imports the sibling folder ../codes/codes.xsd. -->
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"
+           xmlns:ord="urn:example:order:v1"
+           xmlns:cod="urn:example:codes:v1"
+           targetNamespace="urn:example:order:v1"
+           elementFormDefault="qualified">
+  <xs:import namespace="urn:example:codes:v1" schemaLocation="../codes/codes.xsd"/>
+  <xs:complexType name="AmountType">
+    <xs:simpleContent>
+      <xs:extension base="xs:decimal">
+        <xs:attribute name="currency" type="cod:CurrencyCodeType" use="required"/>
+      </xs:extension>
+    </xs:simpleContent>
+  </xs:complexType>
+  <xs:complexType name="OrderLineType">
+    <xs:sequence>
+      <xs:element name="ItemId" type="xs:string"/>
+      <xs:element name="Quantity" type="xs:positiveInteger"/>
+      <xs:element name="Price" type="ord:AmountType"/>
+    </xs:sequence>
+    <xs:attribute name="lineNo" type="xs:positiveInteger" use="required"/>
+  </xs:complexType>
+</xs:schema>

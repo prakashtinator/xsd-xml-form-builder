@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Same namespace as invoice.xsd: pulled in with xs:include (not import).
+     Itself imports common-types from a sub-folder. -->
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"
+           xmlns:inv="urn:example:invoice:v1"
+           xmlns:cmn="urn:example:common:v1"
+           targetNamespace="urn:example:invoice:v1"
+           elementFormDefault="qualified">
+
+  <xs:import namespace="urn:example:common:v1" schemaLocation="common/common-types.xsd"/>
+
+  <xs:complexType name="InvoiceLineType">
+    <xs:sequence>
+      <xs:element name="LineID"          type="xs:positiveInteger"/>
+      <xs:element name="Description"     type="xs:string"/>
+      <xs:element name="InvoicedQuantity" type="cmn:QuantityType"/>
+      <xs:element name="LineAmount"      type="cmn:AmountType"/>
+      <xs:element name="TaxRate"         type="inv:PercentType"/>
+      <!-- Optional reference: PO match OR receipt match (choice inside a line) -->
+      <xs:choice minOccurs="0">
+        <xs:element name="POReference">
+          <xs:complexType>
+            <xs:sequence>
+              <xs:element name="PONumber"   type="cmn:IdentifierType"/>
+              <xs:element name="POLineNumber" type="xs:positiveInteger"/>
+            </xs:sequence>
+          </xs:complexType>
+        </xs:element>
+        <xs:element name="ReceiptReference" type="cmn:IdentifierType"/>
+      </xs:choice>
+      <xs:element name="Distribution" type="inv:DistributionType" minOccurs="0" maxOccurs="unbounded"/>
+    </xs:sequence>
+  </xs:complexType>
+
+  <!-- GL accounting split, EBS-style segments -->
+  <xs:complexType name="DistributionType">
+    <xs:sequence>
+      <xs:element name="AccountCombination" type="inv:AccountCombinationType"/>
+      <xs:element name="Amount" type="cmn:AmountType"/>
+    </xs:sequence>
+  </xs:complexType>
+
+  <!-- List type: "01-1000-5100-000" style, simplified as a space-separated list of segments -->
+  <xs:simpleType name="AccountCombinationType">
+    <xs:list itemType="xs:string"/>
+  </xs:simpleType>
+
+  <xs:simpleType name="PercentType">
+    <xs:restriction base="xs:decimal">
+      <xs:minInclusive value="0"/>
+      <xs:maxInclusive value="100"/>
+    </xs:restriction>
+  </xs:simpleType>
+
+</xs:schema>

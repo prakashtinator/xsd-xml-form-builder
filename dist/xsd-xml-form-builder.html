@@ -1,0 +1,2268 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<!-- No network at all. Single-file build: everything is inline. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:;">
+<title>XSD/XML Form Builder</title>
+<style>
+/* Compact, clean UI. System fonts only (no external resources). */
+* { box-sizing: border-box; }
+:root {
+  --req-bg: #fff7e0;      /* required field background */
+  --req-border: #e0b030;  /* required field border */
+  --req-text: #8a5a00;    /* required label colour */
+  --opt-border: #c9ced6;
+  --lvl0: #1f6feb; --lvl1: #1a7f64; --lvl2: #8250df; --lvl3: #bc4c00; --lvl4: #bf3989;
+}
+body {
+  margin: 0;
+  font-family: "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
+  font-size: 13px;
+  color: #1f2328;
+  background: #f4f5f7;
+}
+header {
+  display: flex; align-items: baseline; gap: 10px;
+  padding: 8px 20px;
+  background: #1f3a5f; color: #fff;
+}
+header h1 { margin: 0; font-size: 16px; font-weight: 600; }
+header .version { font-size: 11px; opacity: .75; }
+main { max-width: 1040px; margin: 12px auto 0; padding: 0 14px; }
+
+.panel {
+  background: #fff; border: 1px solid #d8dce1; border-radius: 6px;
+  padding: 10px 14px; margin-bottom: 10px;
+}
+.hidden { display: none !important; }
+.muted { color: #6a737d; }
+
+/* Toolbar: file + root on one row */
+.toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.toolbar #messages { flex-basis: 100%; }
+.toolbar #messages:empty { display: none; }
+.pickers { display: inline-flex; gap: 14px; margin-left: auto; flex-wrap: wrap; }
+.root-pick { display: inline-flex; align-items: center; gap: 6px; }
+.root-pick select { max-width: 320px; }
+.root-pick label { font-weight: 600; }
+
+/* Buttons and file picker */
+button, .file-btn {
+  display: inline-block; padding: 4px 12px;
+  border: 1px solid #b6bcc4; border-radius: 4px; background: #f6f8fa;
+  font: inherit; cursor: pointer; white-space: nowrap;
+}
+button:hover, .file-btn:hover { background: #eceff3; }
+button.primary { background: #1f6feb; border-color: #1f6feb; color: #fff; }
+button.primary:hover { background: #1a5fd0; }
+.file-btn input { display: none; }
+
+select, input[type=text], input[type=number], input[type=date],
+input[type=datetime-local], input[type=time] {
+  font: inherit; padding: 3px 7px; height: 26px;
+  border: 1px solid var(--opt-border); border-radius: 4px; background: #fff;
+}
+input:disabled, select:disabled { background: #eef0f3 !important; color: #57606a; border-style: dashed; }
+input::placeholder { color: #a0a7b0; font-style: italic; }
+input:focus, select:focus { outline: 2px solid #9cc2ff; outline-offset: -1px; border-color: #1f6feb; }
+
+/* Legend above the form */
+.legend { display: flex; align-items: center; gap: 6px; font-size: 12px; color: #6a737d; margin-bottom: 8px; }
+.swatch { display: inline-block; width: 14px; height: 12px; border-radius: 3px; border: 1px solid var(--opt-border); background: #fff; }
+.swatch.required { background: var(--req-bg); border-color: var(--req-border); }
+.swatch.optional { margin-left: 10px; }
+.req { color: #cf222e; font-weight: 700; margin-left: 2px; }
+
+/* Fields flow in columns: two on a normal screen, one when narrow */
+.grid {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr));
+  gap: 4px 18px; align-items: start;
+}
+.field { display: grid; grid-template-columns: 150px 1fr; gap: 8px; align-items: center; min-height: 28px; }
+.field label {
+  font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.field .ctl { min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.field .ctl .value:not([type=checkbox]), .field.attr .ctl input:not([type=checkbox]),
+.field.attr .ctl select { flex: 1 1 110px; min-width: 0; width: 100%; }
+.field .hint { font-size: 11px; color: #cf222e; flex-basis: 100%; }
+.field .hint:empty { display: none; }
+
+/* Required fields: own colour */
+.field.required label { color: var(--req-text); }
+.field.required input:not([type=checkbox]), .field.required select {
+  background: var(--req-bg); border-color: var(--req-border);
+}
+.field.is-check input { width: 16px; height: 16px; margin: 0; accent-color: #1f6feb; }
+
+/* Fields with inline attributes / nil span the full row */
+.field.has-extras { grid-column: 1 / -1; grid-template-columns: 150px minmax(0, 1fr); }
+.field.has-extras .ctl .value:not([type=checkbox]) { flex: 0 1 220px; }
+.attr-lbl, .nil-lbl { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: #6e40c9; }
+.attr-lbl .attr-in { width: 120px; }
+.attr-lbl.required .attr-in:not([type=checkbox]) { background: var(--req-bg); border-color: var(--req-border); }
+.nil-lbl { color: #6a737d; }
+.field.attr label { color: #6e40c9; font-style: italic; }
+.field.attr.required label { color: #6e40c9; }
+
+/* Repeat slots: contents flow in the parent grid */
+.slot { display: contents; }
+button.mini, button.remove {
+  padding: 0 6px; height: 22px; font-size: 12px; line-height: 20px;
+  border-color: #d0d7de; background: #fff; color: #57606a;
+}
+button.remove:hover { background: #ffebe9; color: #cf222e; border-color: #ffcecb; }
+button.add-btn {
+  justify-self: start; align-self: center; padding: 0 8px; height: 24px; font-size: 12px;
+  border: 1px dashed #9aa4b0; background: #fff; color: #1f6feb;
+}
+button.add-group {
+  grid-column: 1 / -1; justify-self: stretch; text-align: left; padding: 4px 10px; font-size: 12px;
+  border: 1px dashed #9aa4b0; background: #fafbfc; color: #1f6feb; margin: 2px 0;
+}
+button.add-btn:hover, button.add-group:hover { background: #eef4ff; border-color: #1f6feb; }
+button.remove-group {
+  padding: 0 8px; height: 20px; font-size: 11px; line-height: 18px;
+  border-color: #d0d7de; background: #fff; color: #57606a;
+}
+button.remove-group:hover { background: #ffebe9; color: #cf222e; }
+.type-pick { height: 22px; padding: 0 4px; font-size: 12px; }
+
+/* Choice: pick one option, its fields show below */
+.choice {
+  grid-column: 1 / -1; border: 1px dashed #b392f0; border-radius: 4px; margin: 4px 0; background: #fcfaff;
+}
+.choice-head { display: flex; align-items: center; gap: 8px; padding: 3px 8px; }
+.choice-label { font-size: 12px; font-weight: 600; color: #6e40c9; }
+.choice-pick { height: 24px; padding: 0 6px; }
+.choice.required .choice-pick { background: var(--req-bg); border-color: var(--req-border); }
+.choice .hint { font-size: 11px; color: #cf222e; }
+.choice > .grid { padding: 4px 10px 8px; }
+
+/* xs:any free XML */
+.field.any { grid-column: 1 / -1; align-items: start; }
+.field.any textarea {
+  flex: 1 1 100%; font-family: Consolas, "Courier New", monospace; font-size: 12px;
+  border: 1px solid var(--opt-border); border-radius: 4px; padding: 4px 7px; resize: vertical;
+}
+
+/* Invalid fields */
+.field.invalid input:not([type=checkbox]), .field.invalid select, .field.invalid textarea { border-color: #cf222e; background: #fff0f0; }
+.field.invalid label { color: #cf222e; }
+
+/* Groups (complex elements): coloured left bar per nesting level, collapsible */
+.group {
+  grid-column: 1 / -1;
+  border: 1px solid #e1e4e8; border-left: 4px solid var(--lvl, var(--lvl0));
+  border-radius: 4px; background: #fff; margin: 4px 0;
+}
+.group.level-0 { --lvl: var(--lvl0); border: none; border-left: 4px solid var(--lvl0); }
+.group.level-1 { --lvl: var(--lvl1); }
+.group.level-2 { --lvl: var(--lvl2); }
+.group.level-3 { --lvl: var(--lvl3); }
+.group.level-4 { --lvl: var(--lvl4); }
+.group.optional { border-left-style: dashed; }
+.group-head {
+  display: flex; align-items: center; gap: 6px;
+  padding: 3px 8px; background: #f6f8fa; border-bottom: 1px solid #e9ecef;
+}
+.group-name { font-weight: 600; color: var(--lvl); }
+.group-head .count { margin-left: auto; font-size: 11px; color: #8b949e; }
+.group-head .tag { font-size: 10px; text-transform: uppercase; letter-spacing: .04em; color: #8b949e; border: 1px solid #d0d7de; border-radius: 8px; padding: 0 6px; }
+.toggle {
+  border: none; background: none; padding: 0 2px; width: 18px;
+  color: var(--lvl); font-size: 13px; line-height: 1;
+}
+.toggle:hover { background: none; }
+.group > .grid { padding: 6px 10px 8px 12px; }
+.group.collapsed > .grid { display: none; }
+.group.collapsed > .group-head { border-bottom: none; }
+
+/* Action bar (v11): right below the toolbar, sticks to the top of the window */
+.savebar {
+  position: sticky; top: 0; z-index: 5;
+  background: #fff; border: 1px solid #d8dce1;
+  border-radius: 6px; padding: 8px 14px; margin-bottom: 12px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, .06);
+}
+.savebar-row { display: flex; align-items: center; gap: 8px; }
+.savebar-row label { font-weight: 600; }
+#outName { width: 220px; margin-right: auto; }
+
+/* Messages */
+.msg { margin-top: 8px; padding: 6px 10px; border-radius: 4px; font-size: 12px; }
+.msg.error { background: #ffebe9; border: 1px solid #ffcecb; color: #82071e; }
+.msg.warn  { background: #fff8c5; border: 1px solid #f2e08a; color: #6b5500; }
+.msg.ok    { background: #dafbe1; border: 1px solid #aceebb; color: #116329; }
+.msg ul { margin: 2px 0 0 18px; padding: 0; columns: 2; }
+
+#preview {
+  margin: 8px 0 0; padding: 10px; overflow: auto;
+  line-height: 1.4; max-height: calc(7 * 1.4em + 20px); /* v11: about 7 lines, then scroll */
+  background: #f6f8fa; border: 1px solid #d8dce1; border-radius: 4px;
+  font-family: Consolas, "Courier New", monospace; font-size: 12px; white-space: pre;
+}
+
+/* ⚄ generate button: sits inside the right edge of string inputs, takes no extra space */
+input.has-gen { padding-right: 22px; }
+button.gen {
+  flex: 0 0 18px; width: 18px; height: 20px; padding: 0; margin-left: -28px; /* 8px flex gap + 18px + 2px inset */
+  position: relative; z-index: 1; border: none; background: transparent;
+  font-size: 15px; line-height: 20px; color: #b4bcc6; cursor: pointer;
+}
+.attr-lbl button.gen { margin-left: -24px; } /* 4px gap inside inline attribute labels */
+button.gen:hover, .field:hover button.gen:hover { color: #1f6feb; }
+.field:hover button.gen, input.has-gen:focus + button.gen { color: #6a737d; }
+input.has-gen:disabled + button.gen { display: none; }
+.gen-prefix { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; }
+.gen-prefix input { width: 110px; height: 22px; font-size: 12px; }
+
+/* Dismissible messages */
+.msg { position: relative; padding-right: 26px; }
+.msg-close {
+  position: absolute; top: 3px; right: 4px; width: 20px; height: 20px; padding: 0;
+  border: none; background: transparent; color: inherit; opacity: .55;
+  font-size: 16px; line-height: 18px; cursor: pointer; border-radius: 3px;
+}
+.msg-close:hover { opacity: 1; background: rgba(0, 0, 0, .07); }
+
+/* Paste XML panel (hidden until "Paste XML…" is clicked) */
+.toolbar #xmlMessages { flex-basis: 100%; }
+.toolbar #xmlMessages:empty { display: none; }
+.paste-panel { flex-basis: 100%; display: flex; gap: 8px; align-items: flex-start; }
+.paste-panel textarea {
+  flex: 1 1 auto; min-height: 70px; max-height: 260px; resize: vertical;
+  font: 12px/1.4 Consolas, "Courier New", monospace; padding: 6px 8px;
+  border: 1px solid var(--opt-border); border-radius: 4px;
+}
+.paste-actions { display: flex; flex-direction: column; gap: 6px; }
+#pasteXmlBtn.active { background: #e7f0ff; border-color: #1f6feb; }
+
+/* v11: Hide empty optional fields */
+.unused { display: none !important; }
+.hide-empty button.add-btn, .hide-empty button.add-group { display: none; }
+.hide-unused { display: inline-flex; align-items: center; gap: 4px; margin-left: 16px; cursor: pointer; color: #24292f; }
+.hide-unused input { margin: 0; }
+#hiddenCount { font-size: 12px; }
+
+/* v11: Copy button in the top-right corner of the preview */
+.preview-wrap { position: relative; }
+.copy-btn {
+  position: absolute; top: 14px; right: 22px; z-index: 1;
+  padding: 0 8px; height: 24px; font-size: 12px;
+  border: 1px solid #d0d7de; border-radius: 4px; background: #fff; color: #57606a; cursor: pointer;
+  opacity: .85;
+}
+.copy-btn:hover { opacity: 1; color: #1f6feb; border-color: #1f6feb; }
+.copy-btn.done { color: #116329; border-color: #aceebb; background: #dafbe1; }
+#preview.hidden + .copy-btn { display: none; }
+</style>
+</head>
+<body>
+<header>
+  <h1>XSD/XML Form Builder</h1>
+  <span class="version">v8.1</span>
+</header>
+
+<main>
+  <!-- Toolbar: load XSD file(s) or a folder, pick entry file and root element -->
+  <section class="panel toolbar">
+    <label class="file-btn" title="Pick one or more .xsd files">
+      Load XSD file(s)…
+      <input type="file" id="xsdFile" accept=".xsd" multiple>
+    </label>
+    <label class="file-btn" title="Pick the top-level folder that contains the main XSD and every folder it references (also ../ sibling folders)">
+      Load folder…
+      <input type="file" id="xsdFolder" webkitdirectory>
+    </label>
+    <label class="file-btn hidden" id="loadXmlBtn" title="Step 2 (optional): fill the form with the data of an existing XML file">
+      Load XML…
+      <input type="file" id="xmlFile" accept=".xml,text/xml,application/xml">
+    </label>
+    <button type="button" class="file-btn hidden" id="pasteXmlBtn" title="Paste XML text (e.g. copied from a database column) to fill the form">Paste XML…</button>
+    <span id="xsdFileName" class="muted">No file loaded</span>
+    <span class="pickers">
+      <span id="entryPanel" class="root-pick hidden">
+        <label for="entrySelect">Entry XSD</label>
+        <select id="entrySelect"></select>
+      </span>
+      <span id="rootPanel" class="root-pick hidden">
+        <label for="rootSelect">Root element</label>
+        <select id="rootSelect"></select>
+      </span>
+    </span>
+    <div id="messages"></div>
+    <!-- Paste XML: hidden until "Paste XML…" is clicked; closes again after a successful fill -->
+    <div id="pastePanel" class="paste-panel hidden">
+      <textarea id="pasteXml" rows="5" spellcheck="false" placeholder="Paste the XML here (Ctrl+V), then click Fill form. Ctrl+Enter also works."></textarea>
+      <div class="paste-actions">
+        <button type="button" id="pasteFillBtn" class="primary">Fill form</button>
+        <button type="button" id="pasteCancelBtn">Close</button>
+      </div>
+    </div>
+    <div id="xmlMessages"></div>
+  </section>
+
+  <!-- Action bar (v11): right below the toolbar, stays at the top while scrolling -->
+  <section class="savebar hidden" id="savePanel">
+    <div class="savebar-row">
+      <label for="outName">File name</label>
+      <input type="text" id="outName" value="output.xml">
+      <button type="button" id="previewBtn">Preview XML</button>
+      <button type="button" id="downloadBtn" class="primary">Download XML</button>
+    </div>
+    <div id="saveErrors"></div>
+    <div class="preview-wrap">
+      <pre id="preview" class="hidden"></pre>
+      <button type="button" id="copyBtn" class="copy-btn" title="Copy the XML to the clipboard">⧉ Copy</button>
+    </div>
+  </section>
+
+  <!-- Form -->
+  <section class="panel hidden" id="formPanel">
+    <div class="legend">
+      <span class="swatch required"></span> required
+      <span class="swatch optional"></span> optional
+      <label class="hide-unused" title="Hide optional fields and sections that have nothing filled in. Untick to see (and add) them again.">
+        <input type="checkbox" id="hideUnused" checked> Hide empty optional fields
+      </label>
+      <span id="hiddenCount" class="muted"></span>
+      <label class="gen-prefix" title="Prefix for values made with the ⚄ button in text fields (prefix + timestamp)">
+        ⚄ prefix <input type="text" id="genPrefix" placeholder="e.g. TEST-" spellcheck="false">
+      </label>
+    </div>
+    <form id="dataForm" novalidate></form>
+  </section>
+
+</main>
+
+<!-- Classic scripts, loaded in order. All share the global App namespace. -->
+<script>
+/* ---- js/app.js ---- */
+// Global namespace shared by all script files. Loaded first.
+window.App = window.App || {};
+
+(function (App) {
+  'use strict';
+
+  // XML Schema namespace: used only as an identifier to recognise xs: elements. Never fetched.
+  App.XS_NS = 'http://www.w3.org/2001/XMLSchema';
+
+  // Small DOM helper: create an element with attributes and children (text is set safely).
+  App.el = function (tag, attrs, children) {
+    const node = document.createElement(tag);
+    if (attrs) {
+      Object.keys(attrs).forEach(function (k) {
+        const v = attrs[k];
+        if (v === undefined || v === null || v === false) return;
+        if (k === 'text') node.textContent = v;
+        else if (k === 'className') node.className = v;
+        else if (k in node && k !== 'list' && k !== 'type') node[k] = v;
+        else node.setAttribute(k, v === true ? '' : v);
+      });
+    }
+    (children || []).forEach(function (c) {
+      if (c === null || c === undefined) return;
+      node.appendChild(typeof c === 'string' ? document.createTextNode(c) : c);
+    });
+    return node;
+  };
+
+  // Remove all children of a node.
+  App.clear = function (node) {
+    while (node.firstChild) node.removeChild(node.firstChild);
+  };
+
+  // Show a message box (type: error | warn | ok). items: optional list of strings.
+  // Every box has a × to dismiss it; "ok" boxes also disappear by themselves after a few seconds.
+  App.showMessage = function (container, type, text, items) {
+    const close = App.el('button', { type: 'button', className: 'msg-close', text: '×', title: 'Dismiss' });
+    const box = App.el('div', { className: 'msg ' + type }, [close, App.el('span', { text: text })]);
+    close.addEventListener('click', function () { if (box.parentNode) box.parentNode.removeChild(box); });
+    if (type === 'ok') setTimeout(function () { if (box.parentNode) box.parentNode.removeChild(box); }, 5000);
+    if (items && items.length) {
+      const ul = App.el('ul');
+      items.forEach(function (i) { ul.appendChild(App.el('li', { text: i })); });
+      box.appendChild(ul);
+    }
+    container.appendChild(box);
+  };
+})(window.App);
+</script>
+<script>
+/* ---- js/schema-loader.js ---- */
+// Schema loader: works on a set of files the user picked ({ path: text }).
+// Follows xs:include / xs:import / xs:redefine starting from an entry file.
+// schemaLocation is resolved relative to the importing file, also into sibling/parent
+// folders (../), as long as the user selected a folder that contains them. Nothing is ever fetched.
+(function (App) {
+  'use strict';
+
+  const XS = App.XS_NS;
+  App.XML_NS = 'http://www.w3.org/XML/1998/namespace';
+
+  // --- Path helpers (always forward slashes) ---
+  const P = App.path = {
+    norm: function (p) {
+      const out = [];
+      p.replace(/\\/g, '/').split('/').forEach(function (seg) {
+        if (seg === '' || seg === '.') return;
+        if (seg === '..') { if (out.length && out[out.length - 1] !== '..') out.pop(); else out.push('..'); }
+        else out.push(seg);
+      });
+      return out.join('/');
+    },
+    dirname: function (p) { const i = p.lastIndexOf('/'); return i < 0 ? '' : p.slice(0, i); },
+    basename: function (p) { return p.replace(/\\/g, '/').split('/').pop(); },
+    join: function (dir, rel) { return P.norm(dir ? dir + '/' + rel : rel); }
+  };
+
+  function isUrl(loc) { return /^[a-z][a-z0-9+.-]*:/i.test(loc) && !/^[a-z]:[\\/]/i.test(loc); }
+
+  // Clean a schemaLocation: decode %20 etc., strip file:// and drive letters.
+  function cleanLocation(loc) {
+    let l = loc.trim();
+    try { l = decodeURIComponent(l); } catch (e) { /* keep as is */ }
+    l = l.replace(/^file:\/*/i, '').replace(/^[a-z]:[\\/]/i, '');
+    return l.replace(/\\/g, '/');
+  }
+
+  // The selected folder's name, if every path starts with the same folder; otherwise null.
+  function topFolder(paths) {
+    const first = paths.length ? paths[0].split('/')[0] : null;
+    if (!first || paths.some(function (p) { return p.indexOf('/') < 0 || p.split('/')[0] !== first; })) return null;
+    return first;
+  }
+
+  // Number of directory steps between two folders (used to prefer the nearest match).
+  function distance(a, b) {
+    const x = a ? a.split('/') : [], y = b ? b.split('/') : [];
+    let i = 0;
+    while (i < x.length && i < y.length && x[i].toLowerCase() === y[i].toLowerCase()) i++;
+    return (x.length - i) + (y.length - i);
+  }
+
+  // Parse one file into { path, doc, schema, ownTns } or { path, error }. Cached per file set.
+  function parseFile(files, cache, path) {
+    if (cache[path]) return cache[path];
+    const doc = new DOMParser().parseFromString(files[path], 'application/xml');
+    let entry;
+    if (doc.getElementsByTagName('parsererror')[0]) {
+      entry = { path: path, error: 'Not well-formed XML' };
+    } else if (doc.documentElement.namespaceURI !== XS || doc.documentElement.localName !== 'schema') {
+      entry = { path: path, error: 'Not an XSD (root is not xs:schema)' };
+    } else {
+      const schema = doc.documentElement;
+      entry = { path: path, doc: doc, schema: schema, ownTns: schema.getAttribute('targetNamespace') || null };
+    }
+    cache[path] = entry;
+    return entry;
+  }
+
+  // The xs:include/import/redefine/override children of a schema.
+  function references(schema) {
+    const out = [];
+    for (let c = schema.firstElementChild; c; c = c.nextElementSibling) {
+      if (c.namespaceURI !== XS) continue;
+      if (['include', 'import', 'redefine', 'override'].indexOf(c.localName) >= 0) {
+        out.push({ kind: c.localName, location: c.getAttribute('schemaLocation'), namespace: c.getAttribute('namespace') });
+      }
+    }
+    return out;
+  }
+
+  // Find the file a reference points to. Returns { path, how } or { path: null, escaped }.
+  // Order: 1) exact relative path  2) same path ignoring case
+  //        3) best match on the trailing folders + file name (e.g. "shared/types.xsd"),
+  //           used when the path is not in the set or climbs above the selected folder
+  //        4) target namespace (imports only)
+  function resolve(files, cache, ref, importerPath, wantedNs) {
+    const paths = Object.keys(files);
+    const dir = P.dirname(importerPath);
+    let escaped = false;
+    if (ref.location) {
+      const loc = cleanLocation(ref.location);
+      if (!isUrl(loc)) {
+        const p = P.join(dir, loc);
+        if (files[p] !== undefined) return { path: p, how: 'path' };
+        const lower = p.toLowerCase();
+        const ci = paths.filter(function (q) { return q.toLowerCase() === lower; });
+        if (ci.length) return { path: ci[0], how: 'path' };
+        // Above the selected folder? (folder picks start every path with the folder's own name)
+        const top = topFolder(paths);
+        escaped = p.indexOf('../') === 0 || p === '..' || (top !== null && p.split('/')[0] !== top);
+      }
+      // Trailing segments of the location, without ../ and ./ (e.g. ["shared","types.xsd"]).
+      const tail = P.norm(loc.replace(/^[a-z][a-z0-9+.-]*:\/*/i, '')).split('/')
+        .filter(function (seg) { return seg !== '..'; })
+        .map(function (seg) { return seg.toLowerCase(); });
+      const name = tail[tail.length - 1];
+      let candidates = paths.filter(function (q) {
+        return q !== importerPath && P.basename(q).toLowerCase() === name;
+      });
+      if (candidates.length > 1 && wantedNs !== undefined) {
+        // Several files with that name: keep those with the expected namespace.
+        const sameNs = candidates.filter(function (q) { const e = parseFile(files, cache, q); return !e.error && e.ownTns === wantedNs; });
+        if (sameNs.length) candidates = sameNs;
+      }
+      // Keep the files sharing the most trailing folders with the location.
+      let best = [], bestScore = -1;
+      candidates.forEach(function (q) {
+        const segs = q.toLowerCase().split('/');
+        let score = 0;
+        while (score < tail.length && score < segs.length &&
+               segs[segs.length - 1 - score] === tail[tail.length - 1 - score]) score++;
+        if (score > bestScore) { best = [q]; bestScore = score; }
+        else if (score === bestScore) best.push(q);
+      });
+      if (best.length) {
+        // Prefer the file nearest to the importing file.
+        best.sort(function (x, y) { return distance(dir, P.dirname(x)) - distance(dir, P.dirname(y)) || (x < y ? -1 : 1); });
+        return { path: best[0], how: 'name', alternatives: best.length - 1 };
+      }
+    }
+    if (wantedNs !== undefined) {
+      const byNs = paths.filter(function (p) {
+        const e = parseFile(files, cache, p);
+        return !e.error && p !== importerPath && e.ownTns === wantedNs;
+      });
+      if (byNs.length) return { path: byNs[0], how: 'namespace' };
+    }
+    return { path: null, escaped: escaped };
+  }
+
+  // Load the schema set reachable from entryPath.
+  // Returns { docs: [{path, doc, schema, ownTns, tns, entryGroup}], missing: [string], errors: [string], notes: [string] }
+  App.loadSchemaSet = function (files, entryPath) {
+    const cache = {};
+    const docs = [];
+    const seen = {};
+    const missing = [];
+    const errors = [];
+    const notes = [];   // references found by file name / namespace instead of by exact path
+
+    // Queue of { path, tns (effective, for chameleon includes), entryGroup }
+    const queue = [{ path: entryPath, inheritedTns: null, entryGroup: true }];
+    while (queue.length) {
+      const item = queue.shift();
+      if (seen[item.path]) continue;
+      seen[item.path] = true;
+      const e = parseFile(files, cache, item.path);
+      if (e.error) { errors.push(item.path + ': ' + e.error); continue; }
+      // Effective target namespace: a no-namespace file included by a namespaced one takes the includer's namespace.
+      const d = { path: e.path, doc: e.doc, schema: e.schema, ownTns: e.ownTns, tns: e.ownTns || item.inheritedTns, entryGroup: item.entryGroup };
+      docs.push(d);
+
+      references(e.schema).forEach(function (ref) {
+        const isInclude = ref.kind !== 'import';
+        if (!isInclude && ref.namespace === App.XML_NS) return; // built-in xml: namespace
+        const wantedNs = isInclude ? d.tns : (ref.namespace || null);
+        const r = resolve(files, cache, ref, d.path, isInclude ? undefined : wantedNs);
+        const verb = isInclude ? 'included' : 'imported';
+        if (!r.path) {
+          if (ref.location || !isInclude) {
+            missing.push('Missing: ' + (ref.location || '(no schemaLocation, namespace ' + ref.namespace + ')') +
+              ' (' + verb + ' by ' + d.path + ')' +
+              (r.escaped ? ' – points above the selected folder; load a higher folder that contains it' : ''));
+          }
+          return;
+        }
+        const target = r.path;
+        if (r.how !== 'path' && ref.location) {
+          notes.push(ref.location + ' (' + verb + ' by ' + d.path + ') → ' + target +
+            (r.how === 'namespace' ? ' (by namespace)' : '') +
+            (r.alternatives ? ' – ' + r.alternatives + ' other file(s) with the same name, picked the nearest' : ''));
+        }
+        queue.push({ path: target, inheritedTns: isInclude ? d.tns : null, entryGroup: isInclude && d.entryGroup });
+      });
+    }
+    return { docs: docs, missing: missing, errors: errors, notes: notes };
+  };
+
+  // Files that some other file in the set includes/imports (used to guess the entry file).
+  App.referencedFiles = function (files) {
+    const cache = {};
+    const refd = {};
+    Object.keys(files).forEach(function (p) {
+      const e = parseFile(files, cache, p);
+      if (e.error) return;
+      references(e.schema).forEach(function (ref) {
+        const t = resolve(files, cache, ref, p, ref.kind === 'import' ? (ref.namespace || null) : undefined).path;
+        if (t && t !== p) refd[t] = true;
+      });
+    });
+    return refd;
+  };
+
+  // Does this file declare at least one global element?
+  App.hasGlobalElements = function (text) {
+    const doc = new DOMParser().parseFromString(text, 'application/xml');
+    const s = doc.documentElement;
+    if (!s || s.namespaceURI !== XS) return false;
+    for (let c = s.firstElementChild; c; c = c.nextElementSibling) {
+      if (c.namespaceURI === XS && c.localName === 'element') return true;
+    }
+    return false;
+  };
+})(window.App);
+</script>
+<script>
+/* ---- js/xsd-parser.js ---- */
+// XSD parser: turns a loaded schema set into a model the form builder renders.
+//
+// Model
+//   Element  = { kind:'element', name, ns, minOccurs, maxOccurs, nillable, default, fixed, type }
+//   Particle = { kind:'sequence'|'choice'|'all', minOccurs, maxOccurs, items:[Element|Particle|Any] }
+//   Any      = { kind:'any', minOccurs, maxOccurs, namespace }
+//   Simple   = { kind:'simple', base, enums, patterns:[[re]], length, minLength, maxLength,
+//                minInclusive, maxInclusive, minExclusive, maxExclusive, totalDigits, fractionDigits,
+//                list: Simple|null, union }
+//   Complex  = { kind:'complex', name, ns, abstract, baseType, attributes:[Attr], content: Particle|null,
+//                simpleContent: Simple|null }
+//   Attr     = { name, ns, required, default, fixed, type: Simple }
+(function (App) {
+  'use strict';
+
+  const XS = App.XS_NS;
+  const FACETS = ['length', 'minLength', 'maxLength', 'minInclusive', 'maxInclusive',
+    'minExclusive', 'maxExclusive', 'totalDigits', 'fractionDigits'];
+
+  function xsChildren(node, localName) {
+    const out = [];
+    for (let c = node.firstElementChild; c; c = c.nextElementSibling) {
+      if (c.namespaceURI === XS && (!localName || c.localName === localName)) out.push(c);
+    }
+    return out;
+  }
+
+  function occurs(node) {
+    const min = node.getAttribute('minOccurs');
+    const max = node.getAttribute('maxOccurs');
+    return {
+      minOccurs: min === null ? 1 : parseInt(min, 10),
+      maxOccurs: max === null ? 1 : (max === 'unbounded' ? Infinity : parseInt(max, 10))
+    };
+  }
+
+  function builtin(local) {
+    // anyType / anySimpleType are shown as plain text.
+    const base = (local === 'anyType' || local === 'anySimpleType') ? 'string' : local;
+    return { kind: 'simple', base: base, enums: null, patterns: [], list: null, union: false };
+  }
+
+  function cloneSimple(t) {
+    const c = Object.assign({}, t);
+    c.patterns = t.patterns.slice();
+    return c;
+  }
+
+  // Build the model for a loaded schema set (see schema-loader.js).
+  App.buildModel = function (set) {
+    const warnings = [];
+    const warned = {};
+    function warn(msg) { if (!warned[msg]) { warned[msg] = true; warnings.push(msg); } }
+
+    // Per schema document info, found from any node via its ownerDocument.
+    const docInfo = new Map();
+    set.docs.forEach(function (d) {
+      docInfo.set(d.doc, {
+        tns: d.tns,
+        chameleon: !d.ownTns && !!d.tns,
+        elementQualified: d.schema.getAttribute('elementFormDefault') === 'qualified',
+        attributeQualified: d.schema.getAttribute('attributeFormDefault') === 'qualified'
+      });
+    });
+    function info(node) { return docInfo.get(node.ownerDocument); }
+
+    // --- Index global components by {namespace}name ---
+    const index = { element: {}, complexType: {}, simpleType: {}, attributeGroup: {}, group: {}, attribute: {} };
+    function key(ns, local) { return '{' + (ns || '') + '}' + local; }
+    set.docs.forEach(function (d) {
+      xsChildren(d.schema).forEach(function (n) {
+        // xs:redefine wraps redefined components; take them as globals (simplified).
+        const nodes = n.localName === 'redefine' || n.localName === 'override' ? xsChildren(n) : [n];
+        nodes.forEach(function (m) {
+          const name = m.getAttribute('name');
+          if (name && index[m.localName] && !index[m.localName][key(d.tns, name)]) index[m.localName][key(d.tns, name)] = m;
+        });
+      });
+    });
+
+    // Resolve "prefix:local" using the namespace declarations in scope (identifiers only).
+    function qname(node, q) {
+      const i = q.indexOf(':');
+      const prefix = i >= 0 ? q.slice(0, i) : null;
+      const local = i >= 0 ? q.slice(i + 1) : q;
+      let ns = node.lookupNamespaceURI(prefix);
+      if (!ns && !prefix && info(node).chameleon) ns = info(node).tns; // chameleon include
+      return { ns: ns || null, local: local, key: key(ns, local) };
+    }
+    function lookup(kind, node, q) {
+      const r = qname(node, q);
+      return index[kind][r.key] || null;
+    }
+
+    // Preferred prefix for each namespace, taken from the schema files (entry file first).
+    const prefixes = {};
+    const usedPrefixes = { xml: true, xsi: true, xs: true, xsd: true };
+    set.docs.forEach(function (d) {
+      Array.prototype.forEach.call(d.schema.attributes, function (a) {
+        if (a.name.indexOf('xmlns:') !== 0) return;
+        const p = a.name.slice(6);
+        if (a.value === XS || prefixes[a.value] || usedPrefixes[p]) return;
+        prefixes[a.value] = p;
+        usedPrefixes[p] = true;
+      });
+    });
+
+    // --- Simple types ---
+    const simpleMemo = new Map();
+
+    function typeFromQName(node, q) {
+      const r = qname(node, q);
+      if (r.ns === XS) return builtin(r.local);
+      const ct = index.complexType[r.key];
+      if (ct) return complexType(ct);
+      const st = index.simpleType[r.key];
+      if (st) return simpleType(st);
+      warn('Type not found: ' + q + ' (shown as text). A schema file may be missing.');
+      return builtin('string');
+    }
+
+    function simpleFromQName(node, q) {
+      const t = typeFromQName(node, q);
+      if (t.kind === 'simple') return t;
+      if (t.simpleContent) return t.simpleContent;
+      return builtin('string');
+    }
+
+    // Apply facet children (of a restriction) on top of a base simple type.
+    function applyFacets(base, restriction) {
+      const t = cloneSimple(base);
+      const enums = [];
+      const patterns = [];
+      xsChildren(restriction).forEach(function (f) {
+        const v = f.getAttribute('value');
+        if (f.localName === 'enumeration') enums.push(v);
+        else if (f.localName === 'pattern') patterns.push(v);
+        else if (FACETS.indexOf(f.localName) >= 0) t[f.localName] = v;
+      });
+      if (enums.length) t.enums = enums;            // own enumeration replaces the base one
+      if (patterns.length) t.patterns.push(patterns); // each derivation step must match one of its patterns
+      return t;
+    }
+
+    function simpleType(node) {
+      if (simpleMemo.has(node)) return simpleMemo.get(node);
+      simpleMemo.set(node, builtin('string')); // placeholder against cycles
+      let t;
+      const r = xsChildren(node, 'restriction')[0];
+      const l = xsChildren(node, 'list')[0];
+      const u = xsChildren(node, 'union')[0];
+      if (r) {
+        let base;
+        if (r.getAttribute('base')) base = simpleFromQName(r, r.getAttribute('base'));
+        else if (xsChildren(r, 'simpleType')[0]) base = simpleType(xsChildren(r, 'simpleType')[0]);
+        else base = builtin('string');
+        t = applyFacets(base, r);
+      } else if (l) {
+        const item = l.getAttribute('itemType') ? simpleFromQName(l, l.getAttribute('itemType'))
+          : (xsChildren(l, 'simpleType')[0] ? simpleType(xsChildren(l, 'simpleType')[0]) : builtin('string'));
+        t = builtin('string');
+        t.list = item;
+      } else {
+        if (u) warn('xs:union is shown as a text field without type checks.');
+        t = builtin('string');
+        t.union = !!u;
+      }
+      simpleMemo.set(node, t);
+      return t;
+    }
+
+    // --- Attributes ---
+    function attribute(node) {
+      const ref = node.getAttribute('ref');
+      let decl = node;
+      let ns = null;
+      if (ref) {
+        const r = qname(node, ref);
+        if (r.ns === App.XML_NS) {
+          return { name: r.local, ns: App.XML_NS, required: node.getAttribute('use') === 'required', default: node.getAttribute('default'), fixed: node.getAttribute('fixed'), type: builtin('string') };
+        }
+        decl = index.attribute[r.key];
+        if (!decl) { warn('Attribute not found: ' + ref); return null; }
+        ns = info(decl).tns;
+      } else {
+        const form = node.getAttribute('form');
+        const qualified = form ? form === 'qualified' : info(node).attributeQualified;
+        ns = qualified ? info(node).tns : null;
+      }
+      let type;
+      if (decl.getAttribute('type')) type = simpleFromQName(decl, decl.getAttribute('type'));
+      else if (xsChildren(decl, 'simpleType')[0]) type = simpleType(xsChildren(decl, 'simpleType')[0]);
+      else type = builtin('string');
+      return {
+        name: decl.getAttribute('name'),
+        ns: ns,
+        required: node.getAttribute('use') === 'required',
+        prohibited: node.getAttribute('use') === 'prohibited',
+        default: node.getAttribute('default') !== null ? node.getAttribute('default') : decl.getAttribute('default'),
+        fixed: node.getAttribute('fixed') !== null ? node.getAttribute('fixed') : decl.getAttribute('fixed'),
+        type: type
+      };
+    }
+
+    // Collect attributes from xs:attribute / xs:attributeGroup children of a node.
+    function attributesOf(node, out, stack) {
+      xsChildren(node).forEach(function (c) {
+        if (c.localName === 'attribute') {
+          const a = attribute(c);
+          if (a) out.push(a);
+        } else if (c.localName === 'attributeGroup') {
+          const g = c.getAttribute('ref') ? lookup('attributeGroup', c, c.getAttribute('ref')) : c;
+          if (!g) { warn('Attribute group not found: ' + c.getAttribute('ref')); return; }
+          if (stack.indexOf(g) >= 0) return;
+          attributesOf(g, out, stack.concat([g]));
+        } else if (c.localName === 'anyAttribute') {
+          warn('xs:anyAttribute is ignored (no extra attributes can be added).');
+        }
+      });
+      return out;
+    }
+
+    // Merge attribute lists: later ones override earlier ones with the same name; prohibited ones are removed.
+    function mergeAttributes(base, own) {
+      const out = base.slice();
+      own.forEach(function (a) {
+        const i = out.findIndex(function (b) { return b.name === a.name && b.ns === a.ns; });
+        if (i >= 0) out.splice(i, 1);
+        if (!a.prohibited) out.push(a);
+      });
+      return out;
+    }
+
+    // --- Complex types ---
+    const complexMemo = new Map();
+
+    function complexType(node) {
+      if (complexMemo.has(node)) return complexMemo.get(node);
+      const t = {
+        kind: 'complex',
+        name: node.getAttribute('name'),
+        ns: node.getAttribute('name') ? info(node).tns : null,
+        abstract: node.getAttribute('abstract') === 'true',
+        baseType: null, attributes: [], content: null, simpleContent: null
+      };
+      complexMemo.set(node, t); // set before filling, so recursive types terminate
+      if (node.getAttribute('mixed') === 'true') warn('Mixed content (text between elements) is not supported; only child elements are shown.');
+
+      const sc = xsChildren(node, 'simpleContent')[0];
+      const cc = xsChildren(node, 'complexContent')[0];
+      if (sc) {
+        const der = xsChildren(sc, 'extension')[0] || xsChildren(sc, 'restriction')[0];
+        const bt = typeFromQName(der, der.getAttribute('base'));
+        let baseAttrs = [];
+        if (bt.kind === 'simple') t.simpleContent = bt;
+        else { t.simpleContent = bt.simpleContent || builtin('string'); baseAttrs = bt.attributes; t.baseType = bt; }
+        if (der.localName === 'restriction') t.simpleContent = applyFacets(t.simpleContent, der);
+        t.attributes = mergeAttributes(baseAttrs, attributesOf(der, [], []));
+      } else if (cc) {
+        const der = xsChildren(cc, 'extension')[0] || xsChildren(cc, 'restriction')[0];
+        const bt = typeFromQName(der, der.getAttribute('base'));
+        const own = particleOf(der);
+        const ownAttrs = attributesOf(der, [], []);
+        if (bt.kind === 'complex') {
+          t.baseType = bt;
+          if (der.localName === 'extension') {
+            // Extension = base content followed by the new content.
+            if (bt.content && own) t.content = { kind: 'sequence', minOccurs: 1, maxOccurs: 1, items: [bt.content, own] };
+            else t.content = bt.content || own;
+          } else {
+            t.content = own; // restriction repeats the allowed content
+          }
+          t.attributes = mergeAttributes(bt.attributes, ownAttrs);
+        } else {
+          t.content = own; // e.g. extension of xs:anyType
+          t.attributes = ownAttrs;
+        }
+      } else {
+        t.content = particleOf(node);
+        t.attributes = attributesOf(node, [], []);
+      }
+      return t;
+    }
+
+    // The single model group (sequence/choice/all/group) directly under a node, if any.
+    function particleOf(node) {
+      const c = xsChildren(node).filter(function (n) { return ['sequence', 'choice', 'all', 'group'].indexOf(n.localName) >= 0; })[0];
+      return c ? particle(c) : null;
+    }
+
+    // --- Particles ---
+    function particle(node) {
+      const occ = occurs(node);
+      switch (node.localName) {
+        case 'element': return element(node, false);
+        case 'sequence':
+        case 'choice':
+        case 'all': {
+          const items = [];
+          xsChildren(node).forEach(function (c) {
+            if (c.localName === 'annotation') return;
+            if (['element', 'sequence', 'choice', 'group', 'any'].indexOf(c.localName) < 0) { warn('xs:' + c.localName + ' is not supported yet.'); return; }
+            const p = particle(c);
+            if (p) items.push(p);
+          });
+          return { kind: node.localName, minOccurs: occ.minOccurs, maxOccurs: occ.maxOccurs, items: items };
+        }
+        case 'group': {
+          const g = lookup('group', node, node.getAttribute('ref') || '');
+          if (!g) { warn('Group not found: ' + node.getAttribute('ref')); return null; }
+          const inner = particleOf(g);
+          if (!inner) return null;
+          // The ref's occurs wrap the group's content.
+          return { kind: 'sequence', minOccurs: occ.minOccurs, maxOccurs: occ.maxOccurs, items: [inner] };
+        }
+        case 'any':
+          return { kind: 'any', minOccurs: occ.minOccurs, maxOccurs: occ.maxOccurs, namespace: node.getAttribute('namespace') || '##any' };
+        default:
+          return null;
+      }
+    }
+
+    // --- Elements ---
+    const globalElementMemo = new Map();
+
+    function element(node, isGlobal) {
+      const occ = occurs(node);
+      const ref = node.getAttribute('ref');
+      if (ref) {
+        const g = lookup('element', node, ref);
+        if (!g) {
+          warn('Element not found: ' + ref + ' (shown as text).');
+          const r = qname(node, ref);
+          return { kind: 'element', name: r.local, ns: r.ns, minOccurs: occ.minOccurs, maxOccurs: occ.maxOccurs, nillable: false, default: null, fixed: null, type: builtin('string') };
+        }
+        // Copy of the global declaration with local occurs.
+        return Object.assign({}, globalElement(g), { minOccurs: occ.minOccurs, maxOccurs: occ.maxOccurs });
+      }
+      if (isGlobal && globalElementMemo.has(node)) return globalElementMemo.get(node);
+
+      const form = node.getAttribute('form');
+      const qualified = isGlobal || (form ? form === 'qualified' : info(node).elementQualified);
+      const decl = {
+        kind: 'element',
+        name: node.getAttribute('name'),
+        ns: qualified ? info(node).tns : null,
+        minOccurs: occ.minOccurs,
+        maxOccurs: occ.maxOccurs,
+        nillable: node.getAttribute('nillable') === 'true',
+        default: node.getAttribute('default'),
+        fixed: node.getAttribute('fixed'),
+        type: null
+      };
+      if (isGlobal) globalElementMemo.set(node, decl);
+      if (node.getAttribute('abstract') === 'true' || node.getAttribute('substitutionGroup')) {
+        warn('Substitution groups / abstract elements are not supported yet (' + decl.name + ').');
+      }
+
+      const typeAttr = node.getAttribute('type');
+      const ic = xsChildren(node, 'complexType')[0];
+      const is = xsChildren(node, 'simpleType')[0];
+      if (typeAttr) decl.type = typeFromQName(node, typeAttr);
+      else if (ic) decl.type = complexType(ic);
+      else if (is) decl.type = simpleType(is);
+      else decl.type = builtin('string');
+      return decl;
+    }
+
+    function globalElement(node) { return element(node, true); }
+
+    // --- Derived types (for abstract types: user picks a concrete one -> xsi:type) ---
+    let allComplex = null;
+    function derivedTypes(type) {
+      if (!allComplex) allComplex = Object.keys(index.complexType).map(function (k) { return complexType(index.complexType[k]); });
+      return allComplex.filter(function (t) {
+        if (t.abstract || t === type) return false;
+        for (let b = t.baseType; b; b = b.baseType) if (b === type) return true;
+        return false;
+      });
+    }
+
+    // --- Roots: global elements of the entry file and the files it includes ---
+    const referenced = {};
+    set.docs.forEach(function (d) {
+      Array.prototype.forEach.call(d.doc.getElementsByTagNameNS(XS, 'element'), function (n) {
+        if (n.getAttribute('ref')) referenced[qname(n, n.getAttribute('ref')).key] = true;
+      });
+    });
+    let roots = [];
+    set.docs.filter(function (d) { return d.entryGroup; }).forEach(function (d) {
+      xsChildren(d.schema, 'element').forEach(function (n) {
+        const e = Object.assign({}, globalElement(n), { minOccurs: 1, maxOccurs: 1 });
+        e.likelyRoot = e.type.kind === 'complex' && !referenced[key(e.ns, e.name)];
+        roots.push(e);
+      });
+    });
+    // Likely roots first (complex type, not used via ref elsewhere).
+    roots = roots.filter(function (r) { return r.likelyRoot; }).concat(roots.filter(function (r) { return !r.likelyRoot; }));
+
+    return { roots: roots, warnings: warnings, prefixes: prefixes, derivedTypes: derivedTypes };
+  };
+})(window.App);
+</script>
+<script>
+/* ---- js/simple-types.js ---- */
+// Simple types: picks the input for a type, builds the placeholder hint, and checks values
+// against the built-in type and its facets (enumeration, pattern, length, range, digits).
+(function (App) {
+  'use strict';
+
+  const el = App.el;
+
+  const INTEGER_TYPES = ['integer', 'int', 'long', 'short', 'byte',
+    'nonNegativeInteger', 'positiveInteger', 'nonPositiveInteger', 'negativeInteger',
+    'unsignedLong', 'unsignedInt', 'unsignedShort', 'unsignedByte'];
+  const DECIMAL_TYPES = ['decimal', 'float', 'double'];
+  const INTEGER_MIN = { nonNegativeInteger: 0, positiveInteger: 1, unsignedLong: 0, unsignedInt: 0, unsignedShort: 0, unsignedByte: 0 };
+  const INTEGER_MAX = { nonPositiveInteger: 0, negativeInteger: -1 };
+
+  // Lexical checks for built-in types (simplified but practical).
+  const LEXICAL = {
+    date: [/^-?\d{4,}-\d\d-\d\d(Z|[+-]\d\d:\d\d)?$/, 'a date (YYYY-MM-DD)'],
+    dateTime: [/^-?\d{4,}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?(Z|[+-]\d\d:\d\d)?$/, 'a date-time (YYYY-MM-DDThh:mm:ss)'],
+    time: [/^\d\d:\d\d:\d\d(\.\d+)?(Z|[+-]\d\d:\d\d)?$/, 'a time (hh:mm:ss)'],
+    gYear: [/^-?\d{4,}(Z|[+-]\d\d:\d\d)?$/, 'a year (YYYY)'],
+    gYearMonth: [/^-?\d{4,}-\d\d(Z|[+-]\d\d:\d\d)?$/, 'a year-month (YYYY-MM)'],
+    boolean: [/^(true|false|1|0)$/, 'true or false']
+  };
+
+  // Which input to use for a simple type.
+  function inputKind(t, required) {
+    if (t.list) return 'text';
+    if (t.enums) return 'enum';
+    if (t.base === 'boolean') return required ? 'checkbox' : 'boolSelect';
+    if (INTEGER_TYPES.indexOf(t.base) >= 0) return 'integer';
+    if (DECIMAL_TYPES.indexOf(t.base) >= 0) return 'decimal';
+    if (t.base === 'date') return 'date';
+    if (t.base === 'dateTime') return 'dateTime';
+    if (t.base === 'time') return 'time';
+    return 'text';
+  }
+
+  // Short description of a type, used as placeholder and tooltip.
+  App.typeHint = function (t) {
+    const parts = [];
+    if (t.list) parts.push('list of xs:' + t.list.base + ' (space-separated)');
+    else parts.push('xs:' + t.base);
+    if (t.length != null) parts.push('exactly ' + t.length + ' chars');
+    else if (t.minLength != null || t.maxLength != null) {
+      parts.push((t.minLength != null ? t.minLength : 0) + '–' + (t.maxLength != null ? t.maxLength : '∞') + ' chars');
+    }
+    const lo = t.minInclusive != null ? '≥ ' + t.minInclusive : (t.minExclusive != null ? '> ' + t.minExclusive : null);
+    const hi = t.maxInclusive != null ? '≤ ' + t.maxInclusive : (t.maxExclusive != null ? '< ' + t.maxExclusive : null);
+    if (lo && hi) parts.push(lo + ' and ' + hi); else if (lo || hi) parts.push(lo || hi);
+    if (t.fractionDigits != null) parts.push('max ' + t.fractionDigits + ' decimals');
+    if (t.totalDigits != null) parts.push('max ' + t.totalDigits + ' digits');
+    t.patterns.forEach(function (g) { parts.push('pattern ' + g.join(' | ')); });
+    return parts.join(' · ');
+  };
+
+  // XSD regex -> JS RegExp (anchored). Returns null if the browser can't handle it.
+  const reCache = {};
+  function toRegExp(p) {
+    if (p in reCache) return reCache[p];
+    let re = null;
+    try {
+      // \i, \c (XML name chars) have no JS equivalent: approximate.
+      const js = p.replace(/\\i/g, '[A-Za-z_:]').replace(/\\c/g, '[-.0-9A-Za-z_:]')
+        .replace(/\\I/g, '[^A-Za-z_:]').replace(/\\C/g, '[^-.0-9A-Za-z_:]');
+      re = new RegExp('^(?:' + js + ')$', 'u');
+    } catch (e) { re = null; }
+    reCache[p] = re;
+    return re;
+  }
+
+  function cmp(a, b, numeric) {
+    if (numeric) return Number(a) - Number(b);
+    return a < b ? -1 : (a > b ? 1 : 0); // dates/times compare as strings
+  }
+
+  // Check one atomic value against a simple type. Returns an error message or ''.
+  function checkAtomic(t, v) {
+    const base = t.base;
+    const isInt = INTEGER_TYPES.indexOf(base) >= 0;
+    const isNum = isInt || DECIMAL_TYPES.indexOf(base) >= 0;
+    if (t.enums && t.enums.indexOf(v) < 0) return 'Must be one of: ' + t.enums.join(', ');
+    if (isInt) {
+      if (!/^[+-]?\d+$/.test(v)) return 'Must be a whole number';
+      if (base in INTEGER_MIN && Number(v) < INTEGER_MIN[base]) return 'Must be ≥ ' + INTEGER_MIN[base];
+      if (base in INTEGER_MAX && Number(v) > INTEGER_MAX[base]) return 'Must be ≤ ' + INTEGER_MAX[base];
+    } else if (base === 'decimal') {
+      if (!/^[+-]?(\d+(\.\d*)?|\.\d+)$/.test(v)) return 'Must be a decimal number (e.g. 1234.50)';
+    } else if (base === 'float' || base === 'double') {
+      if (!/^([+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?|[+-]?INF|NaN)$/.test(v)) return 'Must be a number';
+    } else if (LEXICAL[base] && !LEXICAL[base][0].test(v)) {
+      return 'Must be ' + LEXICAL[base][1];
+    }
+    // Length facets (characters)
+    const len = Array.from(v).length;
+    if (t.length != null && len !== Number(t.length)) return 'Must be exactly ' + t.length + ' characters';
+    if (t.minLength != null && len < Number(t.minLength)) return 'At least ' + t.minLength + ' characters';
+    if (t.maxLength != null && len > Number(t.maxLength)) return 'At most ' + t.maxLength + ' characters';
+    // Range facets
+    if (t.minInclusive != null && cmp(v, t.minInclusive, isNum) < 0) return 'Must be ≥ ' + t.minInclusive;
+    if (t.maxInclusive != null && cmp(v, t.maxInclusive, isNum) > 0) return 'Must be ≤ ' + t.maxInclusive;
+    if (t.minExclusive != null && cmp(v, t.minExclusive, isNum) <= 0) return 'Must be > ' + t.minExclusive;
+    if (t.maxExclusive != null && cmp(v, t.maxExclusive, isNum) >= 0) return 'Must be < ' + t.maxExclusive;
+    // Digit facets
+    if (isNum && (t.fractionDigits != null || t.totalDigits != null)) {
+      const m = v.replace(/^[+-]/, '').split('.');
+      const intPart = m[0].replace(/^0+/, '');
+      const frac = (m[1] || '').replace(/0+$/, '');
+      if (t.fractionDigits != null && frac.length > Number(t.fractionDigits)) return 'Max ' + t.fractionDigits + ' decimals';
+      if (t.totalDigits != null && intPart.length + frac.length > Number(t.totalDigits)) return 'Max ' + t.totalDigits + ' digits';
+    }
+    // Patterns: every derivation step must match one of its patterns
+    for (let i = 0; i < t.patterns.length; i++) {
+      const group = t.patterns[i];
+      const res = group.map(toRegExp).filter(Boolean);
+      if (res.length && !res.some(function (re) { return re.test(v); })) return 'Must match pattern ' + group.join(' | ');
+    }
+    return '';
+  }
+
+  // Check a value (handles xs:list). Returns '' when valid.
+  App.checkSimple = function (t, v) {
+    if (t.list) {
+      const items = v.split(/\s+/).filter(Boolean);
+      if (t.length != null && items.length !== Number(t.length)) return 'Must have exactly ' + t.length + ' items';
+      if (t.minLength != null && items.length < Number(t.minLength)) return 'At least ' + t.minLength + ' items';
+      if (t.maxLength != null && items.length > Number(t.maxLength)) return 'At most ' + t.maxLength + ' items';
+      for (let i = 0; i < items.length; i++) {
+        const m = checkAtomic(t.list, items[i]);
+        if (m) return 'Item "' + items[i] + '": ' + m;
+      }
+      return '';
+    }
+    return checkAtomic(t, v);
+  };
+
+  // --- Generated test values for string fields: <prefix><timestamp> ---
+  const STRING_BASES = ['string', 'normalizedString', 'token'];
+  let lastStamp = 0;
+
+  // Timestamp yyyyMMddHHmmssSSS. Never the same twice in a session (bumped by 1 ms if needed).
+  function stamp() {
+    const now = Math.max(Date.now(), lastStamp + 1);
+    lastStamp = now;
+    const d = new Date(now);
+    const two = function (n) { return String(n).padStart(2, '0'); };
+    return d.getFullYear() + two(d.getMonth() + 1) + two(d.getDate()) +
+      two(d.getHours()) + two(d.getMinutes()) + two(d.getSeconds()) + String(d.getMilliseconds()).padStart(3, '0');
+  }
+
+  // Prefix + timestamp, fitted to the length facets. When too long, the prefix is cut first,
+  // then the timestamp keeps its last (most changing) digits. When too short, random A–Z/0–9 are added.
+  App.generateString = function (t, prefix) {
+    const ts = stamp();
+    const max = t.length != null ? Number(t.length) : (t.maxLength != null ? Number(t.maxLength) : Infinity);
+    const min = t.length != null ? Number(t.length) : (t.minLength != null ? Number(t.minLength) : 0);
+    let pre = Array.from(prefix || '');
+    let v;
+    if (pre.length + ts.length <= max) v = pre.join('') + ts;
+    else {
+      const keepTs = Math.min(ts.length, Math.max(max - pre.length, Math.min(max, 6)));
+      v = pre.slice(0, max - keepTs).join('') + ts.slice(ts.length - keepTs);
+    }
+    const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+    while (Array.from(v).length < min) v += chars[Math.floor(Math.random() * chars.length)];
+    return v;
+  };
+
+  // Can this type get a generate button? Plain strings only: no enum, list or pattern
+  // (a pattern can't be guaranteed), and room for at least one character.
+  function canGenerate(t, kind) {
+    return kind === 'text' && !t.list && !t.enums && !t.patterns.length &&
+      STRING_BASES.indexOf(t.base) >= 0 && !(t.maxLength != null && Number(t.maxLength) < 1) &&
+      !(t.length != null && Number(t.length) < 1);
+  }
+
+  // Put the generate button right after its input (call once the input has a parent).
+  App.placeGen = function (c) {
+    if (c.gen && c.input.parentNode) c.input.parentNode.insertBefore(c.gen, c.input.nextSibling);
+  };
+
+  // Create an input control for a simple type.
+  // opts: { required, default, fixed, id, name (for messages) }
+  // Returns { input, read(), check() -> msg, isUserSet() }
+  App.simpleControl = function (t, opts) {
+    const required = !!opts.required;
+    const kind = inputKind(t, required);
+    const hint = App.typeHint(t) + (required ? '' : ' (optional)');
+    let input;
+
+    switch (kind) {
+      case 'checkbox': input = el('input', { type: 'checkbox' }); break;
+      case 'boolSelect':
+      case 'enum': {
+        input = el('select');
+        const values = kind === 'enum' ? t.enums : ['true', 'false'];
+        // Empty first option: "(not set)" for optional, "— select —" for required.
+        let empty = required ? '— select —' : '(not set)';
+        if (opts.default != null && !required) empty = '(default: ' + opts.default + ')';
+        input.appendChild(el('option', { value: '', text: empty }));
+        values.forEach(function (v) { input.appendChild(el('option', { value: v, text: v })); });
+        break;
+      }
+      case 'integer': input = el('input', { type: 'number', step: '1' }); break;
+      case 'decimal': input = el('input', { type: 'number', step: 'any' }); break;
+      case 'date': input = el('input', { type: 'date' }); break;
+      case 'dateTime': input = el('input', { type: 'datetime-local', step: '1' }); break;
+      case 'time': input = el('input', { type: 'time', step: '1' }); break;
+      default: input = el('input', { type: 'text' });
+    }
+    if (opts.id) input.id = opts.id;
+    input.title = hint;
+    if (input.tagName === 'INPUT' && (input.type === 'text' || input.type === 'number')) {
+      input.placeholder = opts.default != null && !required ? hint + ' · default ' + opts.default : hint;
+    }
+    if (kind === 'text' && t.maxLength != null && !t.list) input.maxLength = Number(t.maxLength);
+    if (kind === 'text' && t.length != null && !t.list) input.maxLength = Number(t.length);
+
+    // Fixed value: prefilled and read-only. Default: prefilled when required (optional shows it as a hint).
+    const preset = opts.fixed != null ? opts.fixed : (required ? opts.default : null);
+    if (preset != null) setValue(preset);
+    if (opts.fixed != null) { input.disabled = true; input.title = 'Fixed value: ' + opts.fixed; }
+
+    // Small ⚄ button inside the right edge of string inputs: fills <prefix><timestamp>.
+    let gen = null;
+    if (opts.fixed == null && canGenerate(t, kind)) {
+      input.classList.add('has-gen');
+      gen = el('button', { type: 'button', className: 'gen', text: '⚄', tabIndex: -1,
+        title: 'Fill with prefix + timestamp' + (t.maxLength != null || t.length != null ? ' (fitted to the length limit)' : '') });
+      gen.addEventListener('click', function () {
+        if (input.disabled) return;
+        const pf = document.getElementById('genPrefix');
+        input.value = App.generateString(t, pf ? pf.value : '');
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+    }
+
+    function setValue(v) {
+      if (kind === 'checkbox') input.checked = v === 'true' || v === '1';
+      else if (kind === 'boolSelect') input.value = v === '1' ? 'true' : (v === '0' ? 'false' : v);
+      else if (kind === 'dateTime') input.value = String(v).replace(/(Z|[+-]\d\d:\d\d)$/, '');
+      else input.value = v;
+    }
+
+    function read() {
+      if (kind === 'checkbox') return input.checked ? 'true' : 'false';
+      let v = input.value.trim();
+      if (kind === 'dateTime' && /T\d\d:\d\d$/.test(v)) v += ':00'; // xs:dateTime needs seconds
+      if (kind === 'time' && /^\d\d:\d\d$/.test(v)) v += ':00';
+      if (t.list) v = v.split(/\s+/).filter(Boolean).join(' ');
+      return v;
+    }
+
+    return {
+      input: input,
+      gen: gen,       // generate button or null; place it with App.placeGen()
+      kind: kind,
+      read: read,
+      set: setValue,
+      // True if the user entered something (fixed values don't count).
+      isUserSet: function () { return opts.fixed == null && kind !== 'checkbox' && read() !== ''; },
+      check: function () {
+        if (input.validity && input.validity.badInput) return 'Not a valid ' + (kind === 'integer' || kind === 'decimal' ? 'number' : 'value');
+        const v = read();
+        if (v === '') return required && kind !== 'checkbox' ? 'Required' : '';
+        return App.checkSimple(t, v);
+      }
+    };
+  };
+})(window.App);
+</script>
+<script>
+/* ---- js/form-builder.js ---- */
+// Form builder: renders the model as form controls and returns a binding tree.
+// Every binding has: node, hasContent(), validate() -> [messages], write(writer),
+// and consume(cursor, ctx) to fill itself from XML (see "Filling from XML" below).
+(function (App) {
+  'use strict';
+
+  const el = App.el;
+  const MAX_DEPTH = 30;
+  let idCounter = 0;
+  let model = null;
+  // v11: optional parts that can be hidden by "Hide empty optional fields": { node, isEmpty() }
+  let optionals = [];
+
+  function nextId() { return 'f' + (++idCounter); }
+  function isSimpleDecl(decl) { return decl.type.kind === 'simple' || !!decl.type.simpleContent; }
+  function concat(list, fn) { return list.reduce(function (acc, x) { return acc.concat(fn(x)); }, []); }
+
+  // Open any collapsed group that hides the given node (used when validation fails),
+  // and show it again if "Hide empty optional fields" hid it (v11).
+  function reveal(node) {
+    for (let g = node.closest('.group.collapsed'); g; g = g.parentElement.closest('.group.collapsed')) {
+      g.classList.remove('collapsed');
+      g.querySelector('.toggle').textContent = '▾';
+    }
+    for (let u = node.closest('.unused'); u; u = u.parentElement && u.parentElement.closest('.unused')) {
+      u.classList.remove('unused');
+    }
+  }
+
+  function smallButton(text, title, cls) {
+    return el('button', { type: 'button', className: cls || 'mini', text: text, title: title || '' });
+  }
+
+  // ---------------------------------------------------------------------------
+  // Simple element (also simpleContent = value + attributes). One form row.
+  // opts: { required, label, onRemove }
+  function SimpleField(decl, container, opts) {
+    const id = nextId();
+    const t = decl.type.kind === 'simple' ? decl.type : decl.type.simpleContent;
+    const attrs = decl.type.kind === 'complex' ? decl.type.attributes : [];
+    const value = App.simpleControl(t, { required: opts.required, default: decl.default, fixed: decl.fixed, id: id });
+    value.input.classList.add('value');
+    const hint = el('div', { className: 'hint' });
+    const ctl = el('div', { className: 'ctl' }, [value.input]);
+    App.placeGen(value);
+
+    // Attributes inline, each with a small label.
+    const attrControls = attrs.map(function (a) {
+      const c = App.simpleControl(a.type, { required: a.required, default: a.default, fixed: a.fixed });
+      c.input.classList.add('attr-in');
+      ctl.appendChild(el('label', { className: 'attr-lbl' + (a.required ? ' required' : '') }, [
+        '@' + a.name, a.required ? el('span', { className: 'req', text: '*' }) : null, c.input
+      ]));
+      App.placeGen(c);
+      return { attr: a, ctl: c };
+    });
+
+    // nillable: "nil" checkbox writes xsi:nil="true" and disables the value.
+    let nil = null;
+    if (decl.nillable) {
+      nil = el('input', { type: 'checkbox', title: 'Write xsi:nil="true" (no value)' });
+      ctl.appendChild(el('label', { className: 'nil-lbl' }, [nil, 'nil']));
+      nil.addEventListener('change', function () { value.input.disabled = nil.checked || decl.fixed != null; validate(); });
+    }
+
+    let removeBtn = null;
+    if (opts.onRemove) {
+      removeBtn = smallButton('×', 'Remove', 'remove');
+      removeBtn.addEventListener('click', opts.onRemove);
+      ctl.appendChild(removeBtn);
+    }
+    ctl.appendChild(hint);
+
+    const labelText = el('span', { text: opts.label || decl.name });
+    const label = el('label', { htmlFor: id, title: decl.name }, [labelText, opts.required ? el('span', { className: 'req', text: '*' }) : null]);
+    const required = opts.required;
+    const row = el('div', { className: 'field ' + (required ? 'required' : 'optional') + (value.kind === 'checkbox' ? ' is-check' : '') + (attrs.length || nil ? ' has-extras' : '') }, [label, ctl]);
+    container.appendChild(row);
+
+    function hasContent() {
+      return value.isUserSet() || (nil && nil.checked) || attrControls.some(function (a) { return a.ctl.isUserSet(); }) ||
+        (required && value.kind === 'checkbox');
+    }
+
+    function validate() {
+      // An empty optional element is simply left out: nothing to check.
+      if (!required && !hasContent()) { row.classList.remove('invalid'); hint.textContent = ''; return []; }
+      const msgs = [];
+      if (!(nil && nil.checked)) {
+        const m = value.check();
+        if (m) msgs.push(m);
+      }
+      attrControls.forEach(function (a) {
+        const m = a.ctl.check();
+        if (m) msgs.push('@' + a.attr.name + ': ' + m);
+      });
+      row.classList.toggle('invalid', msgs.length > 0);
+      hint.textContent = msgs.join(' · ');
+      if (msgs.length) reveal(row);
+      return msgs.map(function (m) { return (opts.label || decl.name) + ': ' + m; });
+    }
+    value.input.addEventListener('change', validate);
+    value.input.addEventListener('blur', validate);
+    attrControls.forEach(function (a) { a.ctl.input.addEventListener('change', validate); });
+
+    // Fill from an XML element: text value, attributes, xsi:nil.
+    function fill(elem, ctx) {
+      const where = ctx.path + '/' + elem.localName + (ctx.index ? '[' + ctx.index + ']' : '');
+      fillAttrs(elem, attrControls, where, ctx);
+      if (elem.firstElementChild) ctx.issues.push(where + ': child elements not allowed here (simple value expected), skipped');
+      if (isNilled(elem)) {
+        if (nil) { nil.checked = true; value.input.disabled = true; }
+        else ctx.issues.push(where + ': xsi:nil is not allowed (element is not nillable)');
+        return;
+      }
+      setFromXml(value, elem.textContent, decl.fixed, where, ctx);
+    }
+
+    return {
+      node: row,
+      hasContent: hasContent,
+      validate: validate,
+      consume: function (cursor, ctx) { fill(cursor.nodes[cursor.i++], ctx); },
+      setLabel: function (text, canRemove) {
+        labelText.textContent = text; opts.label = text;
+        if (removeBtn) removeBtn.classList.toggle('hidden', !canRemove);
+      },
+      write: function (w) {
+        const isNil = nil && nil.checked;
+        w.leaf(decl, attrValues(attrControls), isNil ? '' : value.read(), { nil: isNil });
+      }
+    };
+  }
+
+  // Attribute values to write: user values, plus fixed values (always written).
+  function attrValues(controls) {
+    const out = [];
+    controls.forEach(function (a) {
+      const v = a.ctl.read();
+      if (a.attr.fixed != null) out.push({ name: a.attr.name, ns: a.attr.ns, value: a.attr.fixed });
+      else if (v !== '' && (a.ctl.kind !== 'checkbox' || a.attr.required)) out.push({ name: a.attr.name, ns: a.attr.ns, value: v });
+    });
+    return out;
+  }
+
+  // Attribute row inside a complex element's group.
+  function AttrField(attr, container) {
+    const id = nextId();
+    const c = App.simpleControl(attr.type, { required: attr.required, default: attr.default, fixed: attr.fixed, id: id });
+    const hint = el('div', { className: 'hint' });
+    const row = el('div', { className: 'field attr ' + (attr.required ? 'required' : 'optional') + (c.kind === 'checkbox' ? ' is-check' : '') }, [
+      el('label', { htmlFor: id, title: 'Attribute ' + attr.name }, ['@' + attr.name, attr.required ? el('span', { className: 'req', text: '*' }) : null]),
+      el('div', { className: 'ctl' }, [c.input, hint])
+    ]);
+    App.placeGen(c);
+    container.appendChild(row);
+    function validate() {
+      const m = c.check();
+      row.classList.toggle('invalid', !!m);
+      hint.textContent = m;
+      if (m) reveal(row);
+      return m ? ['@' + attr.name + ': ' + m] : [];
+    }
+    c.input.addEventListener('change', validate);
+    c.input.addEventListener('blur', validate);
+    if (!attr.required) optionals.push({ node: row, isEmpty: function () { return !c.isUserSet(); } });
+    return { attr: attr, ctl: c, validate: validate, hasContent: function () { return c.isUserSet(); } };
+  }
+
+  // ---------------------------------------------------------------------------
+  // Complex element: a collapsible group with attributes and content.
+  // opts: { label, required, onRemove, depth }
+  function ComplexInstance(decl, container, opts) {
+    const depth = opts.depth;
+    const declared = decl.type;
+    let type = declared;
+    let choices = null; // concrete types for an abstract type (written as xsi:type)
+    let typeSel = null;
+
+    const body = el('div', { className: 'grid' });
+    const toggle = el('button', { type: 'button', className: 'toggle', title: 'Collapse / expand', text: '▾' });
+    const nameSpan = el('span', { className: 'group-name', text: opts.label || decl.name });
+    const count = el('span', { className: 'count' });
+    const head = el('div', { className: 'group-head' }, [
+      toggle, nameSpan,
+      opts.required ? el('span', { className: 'req', text: '*' }) : el('span', { className: 'tag', text: 'optional' })
+    ]);
+    const group = el('section', { className: 'group level-' + Math.min(depth, 4) + (opts.required ? ' required' : ' optional') }, [head, body]);
+    container.appendChild(group);
+
+    if (declared.abstract) {
+      choices = model.derivedTypes(declared);
+      const sel = typeSel = el('select', { className: 'type-pick', title: 'Abstract type: choose a concrete type (xsi:type)' });
+      choices.forEach(function (c, i) { sel.appendChild(el('option', { value: String(i), text: c.name })); });
+      head.appendChild(el('span', { className: 'muted', text: 'type' }));
+      head.appendChild(sel);
+      type = choices[0] || declared;
+      sel.addEventListener('change', function () { type = choices[Number(sel.value)]; render(); });
+    }
+    head.appendChild(count);
+    let removeBtn = null;
+    if (opts.onRemove) {
+      removeBtn = smallButton('× Remove', 'Remove this ' + decl.name, 'remove-group');
+      removeBtn.addEventListener('click', opts.onRemove);
+      head.appendChild(removeBtn);
+    }
+    toggle.addEventListener('click', function () {
+      const closed = group.classList.toggle('collapsed');
+      toggle.textContent = closed ? '▸' : '▾';
+    });
+
+    let attrFields = [];
+    let content = null;
+    function render() {
+      App.clear(body);
+      attrFields = type.attributes.map(function (a) { return AttrField(a, body); });
+      content = null;
+      if (depth > MAX_DEPTH) body.appendChild(el('p', { className: 'muted', text: 'Too deeply nested to show.' }));
+      else if (type.content) content = buildParticle(type.content, body, depth + 1);
+      if (!type.content && !type.attributes.length) body.appendChild(el('p', { className: 'muted', text: 'Empty element (no content).' }));
+      if (choices && !choices.length) body.appendChild(el('p', { className: 'muted', text: 'Abstract type with no concrete types found.' }));
+      const n = type.attributes.length + countItems(type.content);
+      count.textContent = n + (n === 1 ? ' item' : ' items');
+    }
+    render();
+
+    // Fill from an XML element: xsi:type (abstract types), attributes, then child elements in order.
+    function fill(elem, ctx) {
+      const where = ctx.path + '/' + elem.localName + (ctx.index ? '[' + ctx.index + ']' : '');
+      if (choices) {
+        const xt = elem.getAttributeNS(XSI_NS, 'type');
+        if (xt) {
+          const q = resolveQName(elem, xt);
+          const i = choices.findIndex(function (c) { return c.name === q.local && (c.ns || null) === q.ns; });
+          if (i >= 0) { typeSel.value = String(i); type = choices[i]; render(); }
+          else ctx.issues.push(where + ': xsi:type "' + xt + '" is not a known type derived from ' + declared.name);
+        } else ctx.issues.push(where + ': xsi:type is required (abstract type ' + declared.name + ')');
+      }
+      fillAttrs(elem, attrFields, where, ctx);
+      const cursor = { nodes: Array.prototype.slice.call(elem.children), i: 0 };
+      if (content) content.consume(cursor, Object.assign({}, ctx, { path: where, index: 0 }));
+      cursor.nodes.slice(cursor.i).forEach(function (n) {
+        ctx.issues.push(where + ': unexpected element <' + n.nodeName + '> (not allowed here by the schema), skipped');
+      });
+    }
+
+    return {
+      node: group,
+      consume: function (cursor, ctx) { fill(cursor.nodes[cursor.i++], ctx); },
+      fill: fill,
+      hasContent: function () {
+        return attrFields.some(function (a) { return a.hasContent(); }) || (content ? content.hasContent() : false);
+      },
+      validate: function () {
+        return concat(attrFields, function (a) { return a.validate(); }).concat(content ? content.validate() : [])
+          .map(function (m) { return (opts.label || decl.name) + ' › ' + m; });
+      },
+      setLabel: function (text, canRemove) {
+        nameSpan.textContent = text; opts.label = text;
+        if (removeBtn) removeBtn.classList.toggle('hidden', !canRemove);
+      },
+      write: function (w) {
+        const xsiType = choices && type !== declared ? { name: type.name, ns: type.ns } : null;
+        w.start(decl, attrValues(attrFields), { xsiType: xsiType });
+        if (content) content.write(w);
+        w.end();
+      }
+    };
+  }
+
+  // Number of direct form items in a particle (for the "n items" label).
+  function countItems(p) {
+    if (!p) return 0;
+    if (p.kind === 'element' || p.kind === 'any' || p.kind === 'choice') return 1;
+    return p.items.reduce(function (n, i) { return n + countItems(i); }, 0);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Repeater: shows instances between minOccurs and maxOccurs with add/remove.
+  // cfg: { min, max, start, name, simple, create(container, index, removeFn) -> binding, required(i) }
+  function Repeater(container, cfg) {
+    const slot = el('div', { className: 'slot' });
+    container.appendChild(slot);
+    const addBtn = smallButton('+ Add ' + cfg.name, '', cfg.simple ? 'add-btn' : 'add-group');
+    slot.appendChild(addBtn);
+    const items = [];
+    const repeating = cfg.max > 1;
+    const keep = cfg.start; // instances that can't be removed
+
+    function relabel() {
+      items.forEach(function (it, i) {
+        it.setLabel(repeating && items.length > 1 ? cfg.name + ' #' + (i + 1) : cfg.name, items.length > keep);
+      });
+      addBtn.classList.toggle('hidden', items.length >= cfg.max);
+      addBtn.textContent = '+ ' + (items.length ? 'Add another ' : 'Add ') + cfg.name;
+    }
+
+    function add() {
+      const holder = el('div', { className: 'slot' });
+      slot.insertBefore(holder, addBtn);
+      const index = items.length;
+      let binding = null;
+      const remove = function () {
+        const i = items.indexOf(binding);
+        if (i >= 0) items.splice(i, 1);
+        slot.removeChild(holder);
+        relabel();
+      };
+      binding = cfg.create(holder, index, remove);
+      items.push(binding);
+      relabel();
+      return binding;
+    }
+    addBtn.addEventListener('click', function () {
+      const b = add();
+      const first = b.node.querySelector('input:not([disabled]), select, textarea');
+      if (first) first.focus();
+    });
+    for (let i = 0; i < cfg.start; i++) add();
+    // Optional element/group with nothing filled in (also an unused "+ Add …" button)
+    if (cfg.min === 0) {
+      optionals.push({ node: slot, isEmpty: function () { return !items.some(function (b) { return b.hasContent(); }); } });
+    }
+
+    return {
+      node: slot,
+      // Fill instances while the next XML element fits (cfg.canStart), up to maxOccurs.
+      consume: function (cursor, ctx) {
+        let k = 0;
+        while (k < cfg.max && cursor.i < cursor.nodes.length && cfg.canStart(cursor.nodes[cursor.i])) {
+          const before = cursor.i;
+          (items[k] || add()).consume(cursor, repeating ? Object.assign({}, ctx, { index: k + 1 }) : ctx);
+          k++;
+          if (cursor.i === before) break; // nothing taken: stop
+        }
+      },
+      hasContent: function () { return items.some(function (b) { return b.hasContent(); }); },
+      validate: function () {
+        const errs = concat(items, function (b) { return b.validate(); });
+        if (items.length < cfg.min) errs.push(cfg.name + ': at least ' + cfg.min + ' required');
+        return errs;
+      },
+      write: function (w) {
+        items.forEach(function (b, i) {
+          // Empty optional simple instances are left out.
+          if (cfg.simple && i >= cfg.min && !b.hasContent()) return;
+          b.write(w);
+        });
+      }
+    };
+  }
+
+  // Element slot: one element declaration inside a content model.
+  function ElementSlot(decl, container, depth) {
+    const simple = isSimpleDecl(decl);
+    const min = decl.minOccurs;
+    const max = decl.maxOccurs;
+    // Simple optional fields show one empty field; complex optional ones start with an "Add" button.
+    const start = simple ? Math.max(min, 1) : min;
+    return Repeater(container, {
+      min: min, max: max, start: start, name: decl.name, simple: simple,
+      canStart: function (n) { return canStart(decl, n); },
+      create: function (holder, index, remove) {
+        const o = { required: simple ? index < min : true, label: decl.name, depth: depth, onRemove: remove };
+        return simple ? SimpleField(decl, holder, o) : ComplexInstance(decl, holder, o);
+      }
+    });
+  }
+
+  // ---------------------------------------------------------------------------
+  // Sequence / all: children inline. An optional sequence with no content is skipped.
+  function SequenceBlock(p, container, depth, optional) {
+    const children = p.items.map(function (i) { return buildParticle(i, container, depth); });
+    const hasContent = function () { return children.some(function (c) { return c.hasContent(); }); };
+    return {
+      node: container,
+      hasContent: hasContent,
+      // sequence: children in order; all: any order, each at most once.
+      consume: function (cursor, ctx) {
+        if (p.kind !== 'all') { children.forEach(function (c) { c.consume(cursor, ctx); }); return; }
+        const done = [];
+        for (let progress = true; progress && cursor.i < cursor.nodes.length;) {
+          progress = false;
+          p.items.forEach(function (item, i) {
+            if (!done[i] && cursor.i < cursor.nodes.length && canStart(item, cursor.nodes[cursor.i])) {
+              children[i].consume(cursor, ctx); done[i] = true; progress = true;
+            }
+          });
+        }
+      },
+      validate: function () { return optional && !hasContent() ? [] : concat(children, function (c) { return c.validate(); }); },
+      write: function (w) { if (optional && !hasContent()) return; children.forEach(function (c) { c.write(w); }); },
+      setLabel: function () {}
+    };
+  }
+
+  function optionLabel(item) {
+    if (item.kind === 'element') return item.name;
+    if (item.kind === 'any') return 'any element';
+    return item.items.map(optionLabel).join(' + ') || '(empty)';
+  }
+
+  // Choice: a dropdown picks one option; its fields appear below.
+  function ChoiceBlock(p, container, depth, optional) {
+    const sel = el('select', { className: 'choice-pick' });
+    if (optional) sel.appendChild(el('option', { value: '', text: '(none)' }));
+    p.items.forEach(function (item, i) { sel.appendChild(el('option', { value: String(i), text: optionLabel(item) })); });
+    const body = el('div', { className: 'grid' });
+    const hint = el('span', { className: 'hint' });
+    const box = el('div', { className: 'choice' + (optional ? ' optional' : ' required') }, [
+      el('div', { className: 'choice-head' }, [
+        el('span', { className: 'choice-label', text: 'Choose one' }),
+        optional ? null : el('span', { className: 'req', text: '*' }),
+        sel, hint
+      ]),
+      body
+    ]);
+    container.appendChild(box);
+
+    let current = null;
+    function render() {
+      App.clear(body);
+      current = sel.value === '' ? null : buildParticle(p.items[Number(sel.value)], body, depth);
+      body.classList.toggle('hidden', !current);
+    }
+    sel.addEventListener('change', render);
+    render();
+    if (optional) optionals.push({ node: box, isEmpty: function () { return !current || !current.hasContent(); } });
+
+    return {
+      node: box,
+      // Pick the option that the next XML element belongs to.
+      consume: function (cursor, ctx) {
+        if (cursor.i >= cursor.nodes.length) return;
+        const i = p.items.findIndex(function (item) { return canStart(item, cursor.nodes[cursor.i]); });
+        if (i < 0) return;
+        sel.value = String(i);
+        render();
+        current.consume(cursor, ctx);
+      },
+      hasContent: function () { return !!current && current.hasContent(); },
+      validate: function () {
+        if (!current) {
+          const m = optional ? '' : 'Choose one option';
+          hint.textContent = m;
+          return m ? ['Choice (' + p.items.map(optionLabel).join(' / ') + '): ' + m] : [];
+        }
+        hint.textContent = '';
+        return current.validate();
+      },
+      write: function (w) { if (current) current.write(w); },
+      setLabel: function () {}
+    };
+  }
+
+  // xs:any: free-text XML, checked for well-formedness.
+  function AnyBlock(p, container) {
+    const id = nextId();
+    const ta = el('textarea', { id: id, rows: 3, spellcheck: false, placeholder: 'Free XML (xs:any, namespace ' + p.namespace + '), e.g. <ext:Foo xmlns:ext="urn:x">…</ext:Foo>' });
+    const hint = el('div', { className: 'hint' });
+    const required = p.minOccurs > 0;
+    const row = el('div', { className: 'field any ' + (required ? 'required' : 'optional') }, [
+      el('label', { htmlFor: id, text: 'any XML' }), el('div', { className: 'ctl' }, [ta, hint])
+    ]);
+    container.appendChild(row);
+    function validate() {
+      const text = ta.value.trim();
+      let m = '';
+      if (!text) m = required ? 'Required' : '';
+      else {
+        // Known prefixes are declared on the wrapper so snippets may use them.
+        const decls = Object.keys(model.prefixes).map(function (ns) {
+          return ' xmlns:' + model.prefixes[ns] + '="' + ns.replace(/&/g, '&amp;').replace(/"/g, '&quot;') + '"';
+        }).join('');
+        const d = new DOMParser().parseFromString('<wrap' + decls + '>' + text + '</wrap>', 'application/xml');
+        if (d.getElementsByTagName('parsererror')[0]) m = 'Not well-formed XML';
+        else if (!d.documentElement.firstElementChild) m = 'Enter at least one element';
+      }
+      row.classList.toggle('invalid', !!m);
+      hint.textContent = m;
+      return m ? ['any XML: ' + m] : [];
+    }
+    ta.addEventListener('blur', validate);
+    return {
+      node: row,
+      // Take the following elements the wildcard allows, as XML text.
+      consume: function (cursor) {
+        const parts = [];
+        while (parts.length < p.maxOccurs && cursor.i < cursor.nodes.length && anyAllows(p, cursor.nodes[cursor.i])) {
+          parts.push(new XMLSerializer().serializeToString(cursor.nodes[cursor.i++]));
+        }
+        if (parts.length) ta.value = parts.join('\n');
+      },
+      hasContent: function () { return ta.value.trim() !== ''; },
+      validate: validate,
+      write: function (w) { if (ta.value.trim()) w.raw(ta.value.trim()); },
+      setLabel: function () {}
+    };
+  }
+
+  // Build any particle. Repeating sequences/choices get a Repeater around them.
+  function buildParticle(p, container, depth) {
+    if (p.kind === 'element') return ElementSlot(p, container, depth);
+    if (p.kind === 'any') return AnyBlock(p, container); // one box can hold several elements
+    const make = function (holder, optional) {
+      return p.kind === 'choice' ? ChoiceBlock(p, holder, depth, optional) : SequenceBlock(p, holder, depth, optional);
+    };
+    if (p.maxOccurs > 1) {
+      return Repeater(container, {
+        min: p.minOccurs, max: p.maxOccurs, start: Math.max(p.minOccurs, 1), simple: false,
+        name: p.kind === 'choice' ? 'choice' : 'group (' + optionLabel(p) + ')',
+        canStart: function (n) { return canStart(p, n); },
+        create: function (holder, i) { return make(holder, i >= p.minOccurs); }
+      });
+    }
+    return make(container, p.minOccurs === 0);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Filling from XML. A cursor { nodes: [child elements], i } is shared by the bindings of
+  // one parent; each binding takes the elements that belong to it. ctx = { path, issues: [] }.
+  const XSI_NS = 'http://www.w3.org/2001/XMLSchema-instance';
+
+  function isNilled(elem) {
+    const v = elem.getAttributeNS(XSI_NS, 'nil');
+    return v === 'true' || v === '1';
+  }
+
+  function resolveQName(elem, q) {
+    const i = q.indexOf(':');
+    const prefix = i < 0 ? null : q.slice(0, i);
+    return { local: i < 0 ? q : q.slice(i + 1), ns: elem.lookupNamespaceURI(prefix) || null };
+  }
+
+  // Can this particle start with the given XML element?
+  function canStart(p, n) {
+    if (p.kind === 'element') return n.localName === p.name && (n.namespaceURI || null) === (p.ns || null);
+    if (p.kind === 'any') return anyAllows(p, n);
+    if (p.kind === 'choice' || p.kind === 'all') return p.items.some(function (i) { return canStart(i, n); });
+    for (let k = 0; k < p.items.length; k++) { // sequence: first item, or a later one if all before are optional
+      if (canStart(p.items[k], n)) return true;
+      if (!emptiable(p.items[k])) return false;
+    }
+    return false;
+  }
+
+  function emptiable(p) {
+    if (p.minOccurs === 0) return true;
+    if (p.kind === 'element' || p.kind === 'any') return false;
+    if (p.kind === 'choice') return p.items.some(emptiable);
+    return p.items.every(emptiable);
+  }
+
+  // xs:any namespace rule (##other/##any accept any element; a list must contain the namespace).
+  function anyAllows(p, n) {
+    const ns = n.namespaceURI || null;
+    const rule = (p.namespace || '##any').trim();
+    if (rule === '##any' || rule === '##other') return true;
+    return rule.split(/\s+/).some(function (r) {
+      return r === '##local' ? ns === null : (r === '##targetNamespace' ? true : r === ns);
+    });
+  }
+
+  // Set a simple control from XML text; report values the control can't show.
+  function setFromXml(c, raw, fixed, where, ctx) {
+    const text = c.kind === 'text' ? raw : raw.trim();
+    if (fixed != null) {
+      if (text.trim() !== fixed) ctx.issues.push(where + ': fixed value is "' + fixed + '", XML has "' + text.trim() + '"');
+      return;
+    }
+    if (text.trim() === '') return;
+    c.set(text);
+    if (c.kind !== 'checkbox' && c.read() === '') {
+      ctx.issues.push(where + ': value "' + text.trim() + '" is not valid for this field' +
+        (c.kind === 'enum' ? ' (not in the list)' : '') + ', left empty');
+    } else if (c.kind === 'checkbox' && !/^(true|false|1|0)$/.test(text)) {
+      ctx.issues.push(where + ': "' + text + '" is not a boolean');
+    }
+  }
+
+  // Attributes: match by local name + namespace. xmlns, xsi:* and unknown ones are reported/skipped.
+  function fillAttrs(elem, controls, where, ctx) {
+    Array.prototype.forEach.call(elem.attributes, function (a) {
+      if (a.name === 'xmlns' || a.prefix === 'xmlns' || a.namespaceURI === XSI_NS) return;
+      const f = controls.find(function (x) { return x.attr.name === a.localName && (x.attr.ns || null) === (a.namespaceURI || null); });
+      if (!f) { ctx.issues.push(where + ': unknown attribute @' + a.name + ', skipped'); return; }
+      setFromXml(f.ctl, a.value, f.attr.fixed, where + '/@' + a.name, ctx);
+    });
+  }
+
+  // Fill a form built by App.buildForm from an XML root element. Returns a list of problems.
+  App.fillForm = function (binding, rootElem) {
+    const ctx = { path: '', issues: [] };
+    binding.consume({ nodes: [rootElem], i: 0 }, ctx);
+    return ctx.issues;
+  };
+
+  // Render the form for a root element. Returns the root binding.
+  App.buildForm = function (rootDecl, container, m) {
+    App.clear(container);
+    idCounter = 0;
+    optionals = [];
+    model = m;
+    const root = isSimpleDecl(rootDecl)
+      ? SimpleField(rootDecl, container, { required: true, label: rootDecl.name })
+      : ComplexInstance(rootDecl, container, { required: true, label: rootDecl.name, depth: 0 });
+    root.decl = rootDecl;
+    return root;
+  };
+
+  App.validateForm = function (binding) { return binding.validate(); };
+
+  // v11: hide (on = true) or show all optional parts that have nothing filled in.
+  // A snapshot: fields don't disappear while typing; call again to refresh.
+  // Returns the number of hidden parts (not counting parts inside another hidden part).
+  App.markUnused = function (on) {
+    const hidden = [];
+    optionals.forEach(function (o) {
+      const hide = on && o.node.isConnected && o.isEmpty();
+      o.node.classList.toggle('unused', hide);
+      if (hide) hidden.push(o.node);
+    });
+    return hidden.filter(function (n) { return !(n.parentElement && n.parentElement.closest('.unused')); }).length;
+  };
+})(window.App);
+</script>
+<script>
+/* ---- js/xml-writer.js ---- */
+// XML writer: collects elements from the binding tree and produces indented XML.
+// Namespaces get the prefixes used in the schema files (e.g. inv, pty, cmn);
+// all used namespaces are declared on the root element.
+(function (App) {
+  'use strict';
+
+  const XSI_NS = 'http://www.w3.org/2001/XMLSchema-instance';
+
+  function escText(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+  function escAttr(s) {
+    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;')
+      .replace(/\n/g, '&#10;').replace(/\r/g, '&#13;').replace(/\t/g, '&#9;');
+  }
+
+  function Writer(prefixes) {
+    const lines = [];       // { depth, open, close, text, selfClose }
+    const stack = [];
+    const used = {};        // namespace -> prefix
+    const taken = { xml: true, xsi: true };
+    Object.keys(prefixes).forEach(function (ns) { taken[prefixes[ns]] = true; });
+    let counter = 0;
+
+    function prefixFor(ns) {
+      if (ns === App.XML_NS) return 'xml';
+      if (ns === XSI_NS) { used[ns] = 'xsi'; return 'xsi'; }
+      if (!used[ns]) {
+        let p = prefixes[ns];
+        if (!p) { do { p = 'ns' + (++counter); } while (taken[p]); taken[p] = true; prefixes[ns] = p; }
+        used[ns] = p;
+      }
+      return used[ns];
+    }
+    function qn(ns, local) { return ns ? prefixFor(ns) + ':' + local : local; }
+
+    function attrString(attrs, extra) {
+      let s = '';
+      attrs.forEach(function (a) { s += ' ' + qn(a.ns, a.name) + '="' + escAttr(a.value) + '"'; });
+      if (extra && extra.xsiType) s += ' ' + qn(XSI_NS, 'type') + '="' + escAttr(qn(extra.xsiType.ns, extra.xsiType.name)) + '"';
+      if (extra && extra.nil) s += ' ' + qn(XSI_NS, 'nil') + '="true"';
+      return s;
+    }
+
+    return {
+      // Start a complex element.
+      start: function (decl, attrs, extra) {
+        const name = qn(decl.ns, decl.name);
+        lines.push({ depth: stack.length, name: name, attrs: attrString(attrs, extra), kind: 'open' });
+        stack.push(lines.length - 1);
+      },
+      end: function () {
+        const i = stack.pop();
+        if (i === lines.length - 1) lines[i].kind = 'empty'; // nothing inside -> <x/>
+        else lines.push({ depth: stack.length, name: lines[i].name, kind: 'close' });
+      },
+      // A simple element with text content.
+      leaf: function (decl, attrs, text, extra) {
+        lines.push({ depth: stack.length, name: qn(decl.ns, decl.name), attrs: attrString(attrs, extra), kind: text === '' ? 'empty' : 'leaf', text: text });
+      },
+      // Raw XML (xs:any), already checked for well-formedness.
+      raw: function (text) {
+        text.split(/\r?\n/).forEach(function (l, i, all) {
+          // Keep relative indentation of the snippet.
+          lines.push({ depth: stack.length, kind: 'raw', text: l.replace(/\s+$/, ''), first: i === 0, count: all.length });
+        });
+      },
+      toString: function () {
+        const nsDecls = Object.keys(used).map(function (ns) { return ' xmlns:' + used[ns] + '="' + escAttr(ns) + '"'; }).join('');
+        const out = ['<?xml version="1.0" encoding="UTF-8"?>'];
+        lines.forEach(function (l, i) {
+          const pad = new Array(l.depth + 1).join('  ');
+          const attrs = (i === 0 ? nsDecls : '') + (l.attrs || '');
+          if (l.kind === 'open') out.push(pad + '<' + l.name + attrs + '>');
+          else if (l.kind === 'close') out.push(pad + '</' + l.name + '>');
+          else if (l.kind === 'empty') out.push(pad + '<' + l.name + attrs + '/>');
+          else if (l.kind === 'leaf') out.push(pad + '<' + l.name + attrs + '>' + escText(l.text) + '</' + l.name + '>');
+          else if (l.kind === 'raw') out.push(pad + l.text);
+        });
+        return out.join('\n') + '\n';
+      }
+    };
+  }
+
+  App.toXml = function (rootBinding, model) {
+    const w = Writer(Object.assign({}, model.prefixes));
+    rootBinding.write(w);
+    return w.toString();
+  };
+
+  // Offer the XML as a download (Blob + temporary link). Only .xml files.
+  App.downloadXml = function (xml, fileName) {
+    let name = (fileName || 'output.xml').trim().replace(/[\\/:*?"<>|]/g, '_');
+    if (!/\.xml$/i.test(name)) name += '.xml';
+    const blob = new Blob([xml], { type: 'application/xml' });
+    const url = URL.createObjectURL(blob);
+    const a = App.el('a', { href: url, download: name });
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+  };
+})(window.App);
+</script>
+<script>
+/* ---- js/main.js ---- */
+// Main: wires the UI together. Loaded last.
+(function (App) {
+  'use strict';
+
+  const $ = function (id) { return document.getElementById(id); };
+  let files = {};          // path -> XSD text (the current file set)
+  let model = null;        // parsed schema set
+  let rootBinding = null;  // current form
+
+  // Read picked files as { path: text }. Folder picks keep their relative path.
+  function readFiles(list) {
+    const xsd = Array.prototype.filter.call(list, function (f) { return /\.xsd$/i.test(f.name); });
+    return Promise.all(xsd.map(function (f) {
+      return f.text().then(function (text) { return [App.path.norm(f.webkitRelativePath || f.name), text]; });
+    })).then(function (pairs) {
+      const out = {};
+      pairs.forEach(function (p) { out[p[0]] = p[1]; });
+      return out;
+    });
+  }
+
+  function onPick(input) {
+    input.addEventListener('change', function () {
+      const list = input.files;
+      if (!list || !list.length) return;
+      readFiles(list).then(function (picked) {
+        input.value = ''; // allow picking the same file again
+        if (!Object.keys(picked).length) { showLoadError('No .xsd files found in the selection.'); return; }
+        files = picked;
+        refreshEntries(null);
+      }).catch(function (err) { showLoadError('Could not read the files: ' + err.message); });
+    });
+  }
+  onPick($('xsdFile'));
+  onPick($('xsdFolder'));
+
+  function showLoadError(text) {
+    App.clear($('messages'));
+    App.showMessage($('messages'), 'error', text);
+    ['rootPanel', 'formPanel', 'savePanel'].forEach(function (id) { $(id).classList.add('hidden'); });
+  }
+
+  // Fill the entry XSD chooser. Best guess: a file no other file imports, that has global elements.
+  function refreshEntries(keep) {
+    const paths = Object.keys(files).sort();
+    const refd = App.referencedFiles(files);
+    const candidates = paths.filter(function (p) { return App.hasGlobalElements(files[p]); });
+    const best = candidates.filter(function (p) { return !refd[p]; })[0] || candidates[0] || paths[0];
+
+    const sel = $('entrySelect');
+    App.clear(sel);
+    (candidates.length ? candidates : paths).forEach(function (p) { sel.appendChild(App.el('option', { value: p, text: p })); });
+    sel.value = keep && files[keep] !== undefined ? keep : best;
+    $('entryPanel').classList.toggle('hidden', sel.options.length < 2);
+    $('xsdFileName').textContent = paths.length === 1 ? paths[0] : paths.length + ' XSD files loaded';
+    loadEntry(sel.value);
+  }
+
+  $('entrySelect').addEventListener('change', function () { loadEntry(this.value); });
+
+  function loadEntry(entry) {
+    App.clear($('messages'));
+    App.clear($('xmlMessages'));
+    const set = App.loadSchemaSet(files, entry);
+    try {
+      model = App.buildModel(set);
+    } catch (err) {
+      showLoadError('Could not read the schema: ' + err.message);
+      return;
+    }
+    if (set.errors.length) App.showMessage($('messages'), 'error', 'Some files could not be read:', set.errors);
+    if (set.missing.length) {
+      App.showMessage($('messages'), 'error', 'Schema files not found. Load a higher folder that contains all referenced folders:', set.missing);
+    }
+    if (set.notes.length) {
+      App.showMessage($('messages'), 'warn', 'Some schemaLocation paths did not match exactly; matched these files instead:', set.notes);
+    }
+    if (model.warnings.length) App.showMessage($('messages'), 'warn', 'Some parts are not fully supported:', model.warnings);
+    if (!model.roots.length) {
+      App.showMessage($('messages'), 'error', 'No global elements in ' + entry + '. Choose another entry XSD.');
+      ['rootPanel', 'formPanel', 'savePanel'].forEach(function (id) { $(id).classList.add('hidden'); });
+      return;
+    }
+
+    const sel = $('rootSelect');
+    App.clear(sel);
+    model.roots.forEach(function (r, i) { sel.appendChild(App.el('option', { value: String(i), text: r.name })); });
+    $('rootPanel').classList.remove('hidden');
+    showForm(0);
+  }
+
+  $('rootSelect').addEventListener('change', function () { App.clear($('xmlMessages')); showForm(parseInt(this.value, 10)); });
+
+  function showForm(index) {
+    const root = model.roots[index];
+    $('outName').value = root.name + '.xml';
+    rootBinding = App.buildForm(root, $('dataForm'), model);
+    $('formPanel').classList.remove('hidden');
+    $('savePanel').classList.remove('hidden');
+    $('loadXmlBtn').classList.remove('hidden');
+    $('pasteXmlBtn').classList.remove('hidden');
+    App.clear($('saveErrors'));
+    $('preview').classList.add('hidden');
+    $('previewBtn').textContent = 'Preview XML';
+    applyHideUnused();
+  }
+
+  // ---- v11: Hide empty optional fields ----
+  // Applied after every form build/fill and when the box is ticked; untick shows everything.
+  function applyHideUnused() {
+    const on = $('hideUnused').checked;
+    const n = App.markUnused(on);
+    $('dataForm').classList.toggle('hide-empty', on);   // also hides the "+ Add another …" buttons
+    $('hiddenCount').textContent = on ? '(' + n + ' hidden)' : '';
+  }
+  $('hideUnused').addEventListener('change', applyHideUnused);
+
+  // Step 2: fill the form from an existing XML file (root element must be a global element of the schema).
+  $('xmlFile').addEventListener('change', function () {
+    const input = this;
+    const f = input.files && input.files[0];
+    if (!f || !model) return;
+    f.text().then(function (text) {
+      input.value = '';
+      loadXml(f.name, text);
+    }).catch(function (err) { xmlMessage('error', 'Could not read ' + f.name + ': ' + err.message); });
+  });
+
+  // Paste XML: toggle the small panel; fill from its text; close it again when the fill worked.
+  function showPaste(open) {
+    $('pastePanel').classList.toggle('hidden', !open);
+    $('pasteXmlBtn').classList.toggle('active', open);
+    if (open) { $('pasteXml').focus(); $('pasteXml').select(); }
+  }
+  $('pasteXmlBtn').addEventListener('click', function () { showPaste($('pastePanel').classList.contains('hidden')); });
+  $('pasteCancelBtn').addEventListener('click', function () { showPaste(false); });
+  function fillFromPaste() {
+    const text = $('pasteXml').value.trim();
+    if (!text) { xmlMessage('warn', 'Paste some XML first.'); return; }
+    if (loadXml('Pasted XML', text)) showPaste(false);
+  }
+  $('pasteFillBtn').addEventListener('click', fillFromPaste);
+  $('pasteXml').addEventListener('keydown', function (e) {
+    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); fillFromPaste(); }
+  });
+
+  function xmlMessage(type, text, items) {
+    App.clear($('xmlMessages'));
+    const MAX = 40;
+    const shown = items && items.length > MAX ? items.slice(0, MAX).concat(['… and ' + (items.length - MAX) + ' more']) : items;
+    App.showMessage($('xmlMessages'), type, text, shown);
+  }
+
+  function loadXml(name, text) {
+    const doc = new DOMParser().parseFromString(text, 'application/xml');
+    const perr = doc.getElementsByTagName('parsererror')[0];
+    if (perr) {
+      const t = perr.textContent;
+      const m = t.match(/(error on line \d+ at column \d+:.*?)(?=Below is|$)/) || [null, t.trim().split('\n')[0]];
+      xmlMessage('error', name + ' is not well-formed XML. The form was not changed.', [m[1].trim()]);
+      return false;
+    }
+    const r = doc.documentElement;
+    const ns = r.namespaceURI || null;
+    const index = model.roots.findIndex(function (d) { return d.name === r.localName && (d.ns || null) === ns; });
+    if (index < 0) {
+      xmlMessage('error', name + ' does not match the schema: root element <' + r.localName + '>' +
+        (ns ? ' (namespace ' + ns + ')' : ' (no namespace)') + ' is not a root element of ' + $('entrySelect').value +
+        '. The form was not changed. Expected one of:',
+        model.roots.map(function (d) { return d.name + (d.ns ? ' (namespace ' + d.ns + ')' : ''); }));
+      return false;
+    }
+    $('rootSelect').value = String(index);
+    showForm(index);
+    const issues = App.fillForm(rootBinding, r);
+    applyHideUnused();                          // v11: re-check after filling
+    const invalid = App.validateForm(rootBinding);
+    if (!issues.length && !invalid.length) { xmlMessage('ok', name + ' loaded: the form is filled with its data.'); return true; }
+    xmlMessage('error', name + ' does not fully match the schema. Matching data was filled in; please check:',
+      issues.concat(invalid));
+    return true;
+  }
+
+  // Validate before preview/download. Returns XML or null.
+  function buildXml() {
+    App.clear($('saveErrors'));
+    const errors = App.validateForm(rootBinding);
+    if (errors.length) {
+      App.showMessage($('saveErrors'), 'error', 'Please fix ' + errors.length + ' field(s):', errors);
+      return null;
+    }
+    return App.toXml(rootBinding, model);
+  }
+
+  // Preview toggles: click again to hide.
+  $('previewBtn').addEventListener('click', function () {
+    if (!$('preview').classList.contains('hidden')) { $('preview').classList.add('hidden'); this.textContent = 'Preview XML'; return; }
+    const xml = buildXml();
+    if (xml === null) { $('preview').classList.add('hidden'); return; }
+    $('preview').textContent = xml;
+    $('preview').classList.remove('hidden');
+    this.textContent = 'Hide preview';
+  });
+
+  // ---- v11: Copy button in the preview ----
+  // Clipboard API first; if the browser blocks it (sandboxed iframe), the older copy command;
+  // if that fails too, the XML is selected so Ctrl+C works.
+  function copyText(text) {
+    function legacy() {
+      const ta = App.el('textarea', { value: text, readOnly: true });
+      ta.style.position = 'fixed'; ta.style.top = '-1000px';
+      document.body.appendChild(ta);
+      ta.select();
+      let ok = false;
+      try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+      document.body.removeChild(ta);
+      return ok;
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      return navigator.clipboard.writeText(text).then(function () { return true; }, function () { return legacy(); });
+    }
+    return Promise.resolve(legacy());
+  }
+  $('copyBtn').addEventListener('click', function () {
+    const btn = this;
+    copyText($('preview').textContent).then(function (ok) {
+      if (ok) {
+        btn.textContent = '✓ Copied';
+        btn.classList.add('done');
+        setTimeout(function () { btn.textContent = '⧉ Copy'; btn.classList.remove('done'); }, 1500);
+      } else {
+        window.getSelection().selectAllChildren($('preview'));
+        App.clear($('saveErrors'));
+        App.showMessage($('saveErrors'), 'warn', 'The browser blocked copying. The XML is selected: press Ctrl+C.');
+      }
+    });
+  });
+
+  $('downloadBtn').addEventListener('click', function () {
+    const xml = buildXml();
+    if (xml === null) return;
+    App.downloadXml(xml, $('outName').value);
+    App.showMessage($('saveErrors'), 'ok', 'XML downloaded.');
+  });
+})(window.App);
+</script>
+</body>
+</html>

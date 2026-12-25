@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SIMPLE: one file, no namespace, flat structure, basic types -->
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
+
+  <xs:element name="Supplier">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="SupplierNumber" type="xs:string"/>
+        <xs:element name="SupplierName"   type="xs:string"/>
+        <xs:element name="TaxRegistrationNumber" type="xs:string" minOccurs="0"/>
+        <xs:element name="Email"          type="xs:string" minOccurs="0"/>
+        <xs:element name="PaymentTermsDays" type="xs:integer"/>
+        <xs:element name="CreditLimit"    type="xs:decimal"/>
+        <xs:element name="StartDate"      type="xs:date"/>
+        <xs:element name="Active"         type="xs:boolean"/>
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+
+</xs:schema>
