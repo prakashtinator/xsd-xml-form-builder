@@ -4,6 +4,8 @@ Turn an XSD schema into a form in your browser, fill it in, and save the result 
 
 It is **one HTML file**. There is nothing to install, no server, and no network access, so it also works on locked-down laptops.
 
+**[Try the live demo](https://prakashtinator.github.io/xsd-xml-form-builder/dist/xsd-xml-form-builder.html)**: it runs in your browser, and your files stay on your computer.
+
 ![The form built from the sample invoice schema](docs/screenshot.png)
 
 ## Why
